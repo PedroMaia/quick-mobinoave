@@ -1,344 +1,497 @@
 /**
  * MAVE Bus Tracking - Custom Styles
+ *
+ * Direction: a stop sign you read at a glance. Quiet surfaces, one loud thing:
+ * the minutes until the next bus. Line numbers look like the signs on the bus.
  */
 
-/* General */
+/* ---------- Tokens ---------- */
+:root {
+    --ink: #15242c;          /* text */
+    --ink-soft: #55666e;     /* secondary text (5:1 on paper) */
+    --paper: #eef2f3;        /* page background: granite grey */
+    --surface: #ffffff;      /* cards, inputs */
+    --rule: #d4dcdf;         /* borders */
+    --ave: #0b5b75;          /* primary: the river Ave */
+    --ave-tint: #e1eef2;     /* soft primary background */
+    --signal: #ffc20e;       /* bus-stop yellow: arriving now, alerts */
+    --signal-ink: #3a2c00;
+    --stop: #b3261e;         /* errors */
+    --live: #1c7c54;         /* real-time data */
+
+    --r-sign: 4px;           /* line numbers, small tags */
+    --r-ctl: 8px;            /* inputs, buttons */
+    --r-box: 12px;           /* cards, maps */
+    --float: 0 6px 20px rgba(21, 36, 44, 0.18); /* only for floating banners */
+
+    --font: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+    /* Bootstrap hooks */
+    --bs-body-font-family: var(--font);
+    --bs-body-bg: var(--paper);
+    --bs-body-color: var(--ink);
+    --bs-secondary-color: var(--ink-soft);
+    --bs-border-color: var(--rule);
+    --bs-primary: var(--ave);
+    --bs-primary-rgb: 11, 91, 117;
+    --bs-link-color: var(--ave);
+    --bs-link-color-rgb: 11, 91, 117;
+    --bs-link-hover-color: var(--ink);
+    --bs-focus-ring-color: rgba(11, 91, 117, 0.3);
+}
+
+:root[data-bs-theme="dark"] {
+    --ink: #e4ebee;
+    --ink-soft: #9fb0b7;
+    --paper: #0f1a1f;
+    --surface: #17252c;
+    --rule: #2b3d45;
+    --ave: #6cc0db;
+    --ave-tint: #183843;
+    --signal: #ffc20e;
+    --signal-ink: #2a2000;
+    --stop: #ff8a80;
+    --live: #5fd3a0;
+    --float: 0 6px 20px rgba(0, 0, 0, 0.5);
+
+    --bs-body-bg: var(--paper);
+    --bs-body-color: var(--ink);
+    --bs-secondary-color: var(--ink-soft);
+    --bs-border-color: var(--rule);
+    --bs-primary: var(--ave);
+    --bs-primary-rgb: 108, 192, 219;
+    --bs-link-color: var(--ave);
+    --bs-link-color-rgb: 108, 192, 219;
+    --bs-tertiary-bg: var(--surface);
+    --bs-secondary-bg: var(--surface);
+    --bs-focus-ring-color: rgba(108, 192, 219, 0.35);
+}
+
+/* ---------- Base ---------- */
 body {
-    background-color: #f8f9fa;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
 }
 
 .container {
-    max-width: 800px;
+    max-width: 760px;
 }
 
-/* Header */
-header h1 {
-    color: #2c3e50;
+.text-muted {
+    color: var(--ink-soft) !important;
+}
+
+/* Bootstrap buttons follow the palette */
+.btn {
+    border-radius: var(--r-ctl);
     font-weight: 600;
-    font-size: 1.75rem;
-    margin-bottom: 0.5rem;
 }
 
-header h1 .bus-icon {
+.btn-primary {
+    --bs-btn-bg: var(--ave);
+    --bs-btn-border-color: var(--ave);
+    --bs-btn-color: var(--surface);
+    --bs-btn-hover-bg: var(--ink);
+    --bs-btn-hover-border-color: var(--ink);
+    --bs-btn-hover-color: var(--surface);
+    --bs-btn-active-bg: var(--ink);
+    --bs-btn-active-border-color: var(--ink);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--ave);
+    --bs-btn-border-color: var(--ave);
+    --bs-btn-hover-bg: var(--ave);
+    --bs-btn-hover-border-color: var(--ave);
+    --bs-btn-hover-color: var(--surface);
+    --bs-btn-active-bg: var(--ave);
+    --bs-btn-active-border-color: var(--ave);
+    --bs-btn-active-color: var(--surface);
+}
+
+.btn-outline-secondary {
+    --bs-btn-color: var(--ink);
+    --bs-btn-border-color: var(--rule);
+    --bs-btn-hover-bg: var(--ave-tint);
+    --bs-btn-hover-border-color: var(--rule);
+    --bs-btn-hover-color: var(--ink);
+    --bs-btn-active-bg: var(--ave-tint);
+    --bs-btn-active-border-color: var(--ave);
+    --bs-btn-active-color: var(--ink);
+}
+
+.btn-secondary {
+    --bs-btn-bg: var(--surface);
+    --bs-btn-border-color: var(--rule);
+    --bs-btn-color: var(--ink);
+    --bs-btn-hover-bg: var(--ave-tint);
+    --bs-btn-hover-border-color: var(--rule);
+    --bs-btn-hover-color: var(--ink);
+    --bs-btn-active-bg: var(--ave-tint);
+    --bs-btn-active-color: var(--ink);
+}
+
+.form-control,
+.form-select {
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-ctl);
+    color: var(--ink);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--ave);
+    box-shadow: 0 0 0 3px var(--bs-focus-ring-color);
+}
+
+.form-range::-webkit-slider-thumb { background-color: var(--ave); }
+.form-range::-moz-range-thumb { background-color: var(--ave); }
+.form-check-input:checked {
+    background-color: var(--ave);
+    border-color: var(--ave);
+}
+
+.badge {
+    font-weight: 600;
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+    outline: 3px solid var(--ave);
+    outline-offset: 2px;
+}
+
+/* ---------- Header ---------- */
+.app-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.app-header h1 {
     font-size: 1.5rem;
-    vertical-align: middle;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0;
 }
 
-header p {
+.app-header p {
     font-size: 0.95rem;
+    color: var(--ink-soft);
+    margin: 0;
 }
 
-/* Connection Error Alert */
+/* ---------- Floating notices ---------- */
 #connectionError {
     position: sticky;
     top: 10px;
     z-index: 1000;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--float);
 }
 
-/* Search Input */
-#searchInput {
-    border-radius: 8px;
-    padding: 0.75rem 1rem;
+.alert {
+    border-radius: var(--r-ctl);
+}
+
+/* Small status line above results ("Atualizado às 14:32") */
+.status-line {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+    margin-bottom: 0.75rem;
+}
+
+.live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--live);
+    flex-shrink: 0;
+}
+
+/* ---------- Search ---------- */
+#searchInput,
+#routeFilter,
+#linesSearch {
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
     font-size: 1rem;
-    border: 2px solid #e9ecef;
-    transition: border-color 0.2s;
-}
-
-#searchInput:focus {
-    border-color: #0d6efd;
-    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
-}
-
-/* Bus Line Filter */
-#routeFilter {
-    border-radius: 8px;
-    padding-top: 0.75rem;
-    padding-bottom: 0.75rem;
-    border: 2px solid #e9ecef;
-}
-
-#routeFilter:focus {
-    border-color: #0d6efd;
-    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
 }
 
 .route-filter-info {
-    background-color: #fff;
-    border: 1px solid #e9ecef;
-    border-radius: 8px;
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-ctl);
     padding: 0.5rem 0.75rem;
 }
 
-.route-filter-info .badge {
-    font-size: 0.95rem;
-    font-weight: 600;
+/* ---------- Line number sign ---------- */
+.line-sign {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    padding: 0.3rem 0.5rem;
+    border-radius: var(--r-sign);
+    color: #fff;
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 1px rgba(0, 0, 0, 0.35); /* keeps light line colours readable */
 }
 
-/* Favorite Stops */
-#favoriteStops h6 {
-    font-size: 0.85rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-#favoriteStops .gap-2 {
-    gap: 0.5rem !important;
+/* ---------- Favorites ---------- */
+#favoriteStops h6,
+.section-label {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--ink-soft);
+    margin-bottom: 0.5rem;
 }
 
 #favoriteStops .btn {
-    border-radius: 6px;
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     padding: 0.4rem 0.8rem;
     white-space: nowrap;
 }
 
 .favorite-mark {
-    color: #f5b301;
+    color: #d99a00;
 }
 
 .favorite-toggle {
-    border-radius: 6px;
-    color: #b07d00;
+    color: var(--ink);
 }
 
 .favorite-toggle.active {
-    background-color: #ffc107;
-    border-color: #ffc107;
-    color: #212529;
+    background-color: var(--signal);
+    border-color: var(--signal);
+    color: var(--signal-ink);
 }
 
-/* Stop List */
-.list-group-item {
-    border-radius: 8px !important;
-    margin-bottom: 0.5rem;
-    border: 1px solid #e9ecef;
-    transition: all 0.2s;
-}
-
-.list-group-item:hover {
-    background-color: #f8f9fa;
-    border-color: #0d6efd;
-    transform: translateX(4px);
+/* ---------- Stop list ---------- */
+.list-group {
+    --bs-list-group-bg: var(--surface);
+    --bs-list-group-border-color: var(--rule);
+    --bs-list-group-color: var(--ink);
+    --bs-list-group-action-hover-bg: var(--ave-tint);
+    --bs-list-group-action-hover-color: var(--ink);
+    --bs-list-group-action-active-bg: var(--ave-tint);
+    border-radius: var(--r-box);
 }
 
 .list-group-item h6 {
-    font-weight: 600;
-    color: #2c3e50;
-    margin-bottom: 0.25rem;
+    font-weight: 700;
+    margin-bottom: 0.15rem;
 }
 
 .list-group-item small {
     font-size: 0.85rem;
 }
 
-/* Badges */
-.badge {
-    font-size: 1.2rem;
-    font-weight: 400;
+.stop-chevron {
+    color: var(--ink-soft);
+    font-size: 1.4rem;
+    line-height: 1;
+    padding-left: 0.5rem;
 }
 
-/* Cards */
+/* ---------- Cards ---------- */
 .card {
-    border-radius: 8px;
-    border: 1px solid #e9ecef;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    --bs-card-bg: var(--surface);
+    --bs-card-border-color: var(--rule);
+    --bs-card-color: var(--ink);
+    border-radius: var(--r-box);
 }
 
 .card-title {
-    color: #2c3e50;
-    font-weight: 600;
+    font-weight: 700;
 }
 
-/* Route Cards */
-.route-card {
-    border-left: 4px solid #0d6efd;
+/* ---------- Route card: the loud part ---------- */
+.route-card .card-body {
+    padding: 1rem 1.1rem;
+}
+
+.route-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.route-head-text {
+    min-width: 0;
+}
+
+.route-direction {
+    font-size: 1rem;
+    font-weight: 700;
+    margin: 0 0 0.1rem;
+}
+
+/* Bus of this line that already passed the stop (still on its trip) */
+.route-passed {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+    margin: 0.6rem 0 0.25rem;
 }
 
 .route-card .route-name {
-    font-size: 0.9rem;
-    line-height: 1.4;
-}
-
-.route-card .journey-time {
-    font-size: 0.95rem;
-    font-weight: 500;
-    padding: 0.4rem 0.7rem;
-}
-
-.route-card .badge {
-    font-size: 0.95rem;
-    padding: 0.4rem 0.7rem;
-    font-weight: 600;
-}
-
-.route-card .live-countdown {
-    font-size: 1.05rem;
-    font-weight: 700;
-    padding: 0.5rem 0.9rem;
-    animation: pulse 2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-    0%, 100% {
-        opacity: 1;
-    }
-    50% {
-        opacity: 0.8;
-    }
-}
-
-/* Main Tabs */
-.main-tabs {
-    background-color: #fff;
-    border: 1px solid #e9ecef;
-    border-radius: 8px;
-    padding: 4px;
-}
-
-.main-tabs .nav-link {
-    border-radius: 6px;
-    font-weight: 500;
-    color: #2c3e50;
-}
-
-.main-tabs .nav-link.active {
-    background-color: #0d6efd;
-    color: #fff;
-}
-
-/* Nearby Tab */
-.nearby-panel {
-    background-color: #fff;
-    border: 1px solid #e9ecef;
-    border-radius: 8px;
-    padding: 0.75rem 1rem;
-}
-
-.nearby-label {
     font-size: 0.85rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #495057;
+    line-height: 1.35;
+    color: var(--ink-soft);
+    margin: 0;
 }
 
-.nearby-dot {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    border: 3px solid #0d6efd;
-    margin-right: 4px;
-    vertical-align: baseline;
+/* Departure board: next bus big, the following ones smaller */
+.arrivals {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin-top: 0.9rem;
 }
 
-.radius-value {
-    background-color: rgba(13, 110, 253, 0.1);
-    color: #0d6efd;
+.live-countdown {
+    font-variant-numeric: tabular-nums;
     font-weight: 700;
-    border-radius: 6px;
-    padding: 0.2rem 0.6rem;
+    color: var(--ink);
+    font-size: 1.15rem;
+    line-height: 1;
 }
 
-.nearby-map {
-    height: 300px;
-    border-radius: 8px;
-    border: 1px solid #e9ecef;
-    z-index: 0; /* Keep Leaflet panes below the sticky connection alert */
-}
-
-.nearby-count {
-    background-color: #e9ecef;
-    color: #495057;
+.live-countdown .unit {
+    font-size: 0.8rem;
     font-weight: 600;
+    color: var(--ink-soft);
+    margin-left: 0.15rem;
+}
+
+.live-countdown.next {
+    font-size: 2.4rem;
+    letter-spacing: -0.02em;
+}
+
+.live-countdown.next .unit {
+    font-size: 1rem;
+}
+
+.live-countdown.now {
+    background-color: var(--signal);
+    color: var(--signal-ink);
+    border-radius: var(--r-sign);
+    padding: 0.35rem 0.6rem;
+    font-size: 1.3rem;
+}
+
+.arrivals-note {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--live);
+    font-weight: 600;
+    margin-top: 0.5rem;
+}
+
+.schedule {
+    margin-top: 0.75rem;
     font-size: 0.9rem;
-    border-radius: 8px;
-    padding: 0.5rem 0.75rem;
+    color: var(--ink-soft);
 }
 
-.nearby-count:empty {
-    display: none;
-}
-
-.nearby-notice {
+.schedule .journey-time {
+    font-variant-numeric: tabular-nums;
     font-weight: 600;
-    font-size: 0.9rem;
-    border-radius: 8px;
-    padding: 0.5rem 0.75rem;
+    color: var(--ink);
+    margin-right: 0.75rem;
 }
 
-.nearby-notice:empty {
-    display: none;
-}
-
-.nearby-notice-hint {
-    background-color: rgba(13, 110, 253, 0.1);
-    color: #0d6efd;
-}
-
-.nearby-notice-warning {
-    background-color: #fff3cd;
-    color: #664d03;
-}
-
-/* Waiting for a tap to set the position */
-.nearby-map.picking,
-.nearby-map.picking .leaflet-interactive {
-    cursor: crosshair;
-}
-
-.nearby-map.picking {
-    outline: 3px solid #0d6efd;
-}
-
-.distance-badge {
-    display: inline-block;
-    background-color: rgba(13, 110, 253, 0.1);
-    color: #0d6efd;
-    font-weight: 600;
-    font-size: 0.85rem;
-    border-radius: 6px;
-    padding: 0.15rem 0.5rem;
-}
-
-.walk-time {
-    font-size: 0.75rem !important;
-    margin-top: 2px;
-}
-
-.nearby-footer {
-    border-top: 1px solid #e9ecef;
+.route-actions {
+    border-top: 1px solid var(--rule);
     padding-top: 0.75rem;
 }
 
-/* Route card actions (alert, live map) */
 .route-actions .btn {
-    border-radius: 6px;
     font-size: 0.85rem;
 }
 
 .route-actions .alert-btn.active {
-    background-color: #0d6efd;
-    color: #fff;
+    background-color: var(--signal);
+    border-color: var(--signal);
+    color: var(--signal-ink);
 }
 
-/* Live bus map */
-.bus-map {
-    height: 300px;
-    border-radius: 8px;
-    border: 1px solid #e9ecef;
+/* ---------- Main tabs ---------- */
+.main-tabs {
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-box);
+    padding: 4px;
+    gap: 2px;
+}
+
+.main-tabs .nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-radius: var(--r-ctl);
+    font-weight: 600;
+    color: var(--ink-soft);
+}
+
+.main-tabs .nav-link:hover {
+    color: var(--ink);
+}
+
+.main-tabs .nav-link.active {
+    background-color: var(--ave);
+    color: var(--surface);
+}
+
+.tab-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* ---------- Maps ---------- */
+.live-map,
+.bus-map,
+.stop-map,
+.nearby-map {
+    border-radius: var(--r-box);
+    border: 1px solid var(--rule);
     z-index: 0; /* Keep Leaflet panes below the sticky alerts */
 }
 
-/* Map of the current stop */
+.live-map {
+    height: 60vh;
+    min-height: 320px;
+}
+
+.bus-map,
+.nearby-map {
+    height: 300px;
+}
+
 .stop-map {
     height: 200px;
-    border-radius: 8px;
-    border: 1px solid #e9ecef;
-    z-index: 0; /* Keep Leaflet panes below the sticky alerts */
 }
 
 .bus-marker {
@@ -354,21 +507,205 @@ header p {
     line-height: 1;
 }
 
-/* Arrival alerts */
+.bus-marker-label {
+    width: 34px;
+    height: 34px;
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Line chips (one row, scrolls sideways) ---------- */
+.line-chips {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    scrollbar-width: thin;
+}
+
+.line-chip {
+    --line-color: var(--ave);
+    flex-shrink: 0;
+    border: 2px solid var(--line-color);
+    color: var(--ink);
+    background-color: var(--surface);
+    border-radius: 999px;
+    font-weight: 700;
+    padding: 0.15rem 0.7rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.line-chip.active {
+    background-color: var(--line-color);
+    color: #fff;
+}
+
+/* ---------- Lines tab ---------- */
+.line-row-main {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    color: var(--ink);
+}
+
+.line-badge {
+    min-width: 3rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    border-radius: var(--r-sign);
+}
+
+.line-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.9rem;
+}
+
+.line-row.expanded {
+    background-color: var(--ave-tint);
+}
+
+/* ---------- Favorites with a line filter ---------- */
+.favorite-line-badge {
+    font-size: 0.7rem;
+    margin-left: 0.25rem;
+    vertical-align: middle;
+    border-radius: var(--r-sign);
+}
+
+.favorite-line-option .badge {
+    font-size: 0.85rem;
+    border-radius: var(--r-sign);
+}
+
+.btn-check:not(:checked) + .favorite-line-option {
+    opacity: 0.5;
+}
+
+/* ---------- Settings ---------- */
+.settings-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 0.75rem;
+}
+
+.settings-fav .min-w-0 {
+    min-width: 0;
+}
+
+/* ---------- Nearby ---------- */
+.nearby-panel {
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-box);
+    padding: 0.75rem 1rem;
+}
+
+.nearby-label {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.nearby-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 3px solid var(--ave);
+    margin-right: 4px;
+    vertical-align: baseline;
+}
+
+.radius-value,
+.distance-badge {
+    background-color: var(--ave-tint);
+    color: var(--ave);
+    font-weight: 700;
+    border-radius: var(--r-sign);
+    font-variant-numeric: tabular-nums;
+}
+
+.radius-value {
+    padding: 0.2rem 0.6rem;
+}
+
+.distance-badge {
+    display: inline-block;
+    font-size: 0.85rem;
+    padding: 0.15rem 0.5rem;
+}
+
+.walk-time {
+    font-size: 0.75rem !important;
+    margin-top: 2px;
+}
+
+.nearby-count,
+.nearby-notice {
+    font-weight: 600;
+    font-size: 0.9rem;
+    border-radius: var(--r-ctl);
+    padding: 0.5rem 0.75rem;
+}
+
+.nearby-count {
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    color: var(--ink-soft);
+}
+
+.nearby-count:empty,
+.nearby-notice:empty {
+    display: none;
+}
+
+.nearby-notice-hint {
+    background-color: var(--ave-tint);
+    color: var(--ave);
+}
+
+.nearby-notice-warning {
+    background-color: #fff3cd;
+    color: #664d03;
+}
+
+/* Waiting for a tap to set the position */
+.nearby-map.picking,
+.nearby-map.picking .leaflet-interactive {
+    cursor: crosshair;
+}
+
+.nearby-map.picking {
+    outline: 3px solid var(--ave);
+}
+
+.nearby-footer {
+    border-top: 1px solid var(--rule);
+    padding-top: 0.75rem;
+}
+
+/* ---------- Arrival alerts ---------- */
 .alerts-bar {
-    background-color: #fff;
-    border: 1px solid #e9ecef;
-    border-left: 4px solid #ffc107;
-    border-radius: 8px;
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--signal);
+    border-radius: var(--r-ctl);
     padding: 0.5rem 0.75rem;
 }
 
 .alerts-bar-title {
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #495057;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink-soft);
     margin-bottom: 0.25rem;
 }
 
@@ -380,7 +717,7 @@ header p {
 }
 
 .alert-chip + .alert-chip {
-    border-top: 1px solid #f1f3f5;
+    border-top: 1px solid var(--rule);
 }
 
 .alert-chip-main {
@@ -390,17 +727,17 @@ header p {
     border: 0;
     padding: 0;
     text-align: left;
-    font-size: 0.85rem;
-    color: #2c3e50;
+    font-size: 0.9rem;
+    color: var(--ink);
 }
 
 .alert-chip-main .badge {
     font-size: 0.8rem;
-    font-weight: 600;
+    border-radius: var(--r-sign);
 }
 
 .alert-chip-stop {
-    font-weight: 600;
+    font-weight: 700;
 }
 
 .alert-chip-remove {
@@ -409,8 +746,8 @@ header p {
 }
 
 .alert-minutes .btn {
-    border-radius: 6px;
     min-width: 4.5rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .alert-banner-wrap {
@@ -421,34 +758,31 @@ header p {
 }
 
 .alert-banner {
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--float);
 }
 
-/* Buttons */
-#backButton {
-    border-radius: 8px;
-    font-weight: 500;
+/* ---------- Modals ---------- */
+.modal-content {
+    --bs-modal-bg: var(--surface);
+    --bs-modal-color: var(--ink);
+    --bs-modal-border-color: var(--rule);
+    border-radius: var(--r-box);
 }
 
-/* Loading & Alerts */
-.alert {
-    border-radius: 8px;
-}
-
+/* ---------- Misc ---------- */
 .spinner-border {
-    width: 3rem;
-    height: 3rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--ave);
 }
 
-/* Smooth Scrolling */
 html {
     scroll-behavior: smooth;
 }
 
-/* Focus Styles for Accessibility */
-a:focus, button:focus, input:focus {
-    outline: 2px solid #0d6efd;
-    outline-offset: 2px;
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; animation: none !important; }
 }
 
 /* Better touch targets on mobile */
@@ -458,53 +792,40 @@ a:focus, button:focus, input:focus {
     }
 }
 
-/* Mobile Responsive */
+/* ---------- Mobile ---------- */
 @media (max-width: 576px) {
-    header h1 {
-        font-size: 1.4rem;
-    }
-
-    header h1 .bus-icon {
-        font-size: 1.2rem;
-    }
-
     .container {
         padding-left: 0.75rem;
         padding-right: 0.75rem;
     }
 
-    .list-group-item h6 {
-        font-size: 0.9rem;
+    .app-header h1 {
+        font-size: 1.3rem;
     }
 
-    .list-group-item small {
-        font-size: 0.8rem;
-    }
-
-    .route-card .route-name {
+    .app-header p {
         font-size: 0.85rem;
     }
 
-    .route-card .badge {
-        font-size: 0.85rem;
-        padding: 0.35rem 0.6rem;
-    }
-
-    .route-card .live-countdown {
-        font-size: 0.95rem;
-        padding: 0.4rem 0.7rem;
-    }
-
-    .alert {
-        font-size: 0.9rem;
-    }
-
-    #searchInput, #routeFilter {
+    #searchInput, #routeFilter, #linesSearch {
         font-size: 16px; /* Prevents zoom on iOS */
+    }
+
+    .live-countdown.next {
+        font-size: 2.1rem;
     }
 
     .nearby-map, .bus-map {
         height: 240px;
+    }
+
+    /* Five tabs: icon above a small label */
+    .main-tabs .nav-link {
+        flex-direction: column;
+        gap: 0.15rem;
+        padding: 0.4rem 0.1rem;
+        font-size: 0.72rem;
+        line-height: 1.2;
     }
 
     .nearby-panel .small {
@@ -512,10 +833,10 @@ a:focus, button:focus, input:focus {
     }
 }
 
-/* Print Styles */
+/* ---------- Print ---------- */
 @media print {
     #searchInput, #routeFilter, #favoriteStops, #favoriteToggle, #backButton, .alert,
-    #mainTabs, .nearby-panel, .nearby-map, .nearby-footer,
+    #mainTabs, .nearby-panel, .nearby-map, .nearby-footer, .live-map, .line-chips,
     #alertsBar, #alertBanner, #busMapCard, .route-actions {
         display: none;
     }
@@ -523,4 +844,110 @@ a:focus, button:focus, input:focus {
     .route-card {
         page-break-inside: avoid;
     }
+}
+
+/* "Install the app" banner (phones, until installed) */
+.install-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--ave);
+    border-radius: var(--r-ctl);
+    padding: 0.6rem 0.75rem;
+    color: var(--ink);
+}
+
+.install-icon {
+    flex-shrink: 0;
+    border-radius: 10px;
+}
+
+.install-text {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.35;
+}
+
+.install-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.ios-share {
+    display: inline-block;
+    font-weight: 700;
+    color: var(--ave);
+}
+
+@media print {
+    #installBanner {
+        display: none !important;
+    }
+}
+
+/* Mapa: saved line views */
+.map-views {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    scrollbar-width: thin;
+}
+
+.map-view-btn {
+    flex-shrink: 0;
+    border: 1px solid var(--rule);
+    background-color: var(--surface);
+    color: var(--ink);
+    border-radius: var(--r-ctl);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.map-view-btn.active {
+    border-color: var(--ave);
+    background-color: var(--ave-tint);
+    color: var(--ink);
+}
+
+.map-view-save {
+    border-style: dashed;
+    color: var(--ave);
+}
+
+/* Mapa: followed bus */
+.follow-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--ave);
+    border-radius: var(--r-ctl);
+    padding: 0.5rem 0.75rem;
+    color: var(--ink);
+}
+
+.follow-text {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.35;
+}
+
+.follow-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.bus-marker.following {
+    border-width: 4px;
+    box-shadow: 0 0 0 4px var(--signal), 0 2px 8px rgba(0, 0, 0, 0.45);
 }

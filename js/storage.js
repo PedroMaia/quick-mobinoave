@@ -1,33 +1,141 @@
 /**
  * MAVE Bus Tracking - Storage Module
- * Cookie-based storage for favorite stops, localStorage for arrival alerts
+ * localStorage for favorite stops (cookie fallback) and arrival alerts
  */
 
 const Storage = {
-    COOKIE_NAME: 'mave_favorite_stops',
+    FAVORITES_KEY: 'mave_favorites',      // Favorites live in localStorage
+    COOKIE_NAME: 'mave_favorite_stops',   // Older versions kept favorites in this cookie
     LEGACY_COOKIE_NAME: 'mave_recent_stops',
-    MAX_FAVORITES: 20,       // Keeps cookie well under the ~4KB limit
-    EXPIRY_DAYS: 365,        // Cookie expires in 1 year
+    MAX_FAVORITES: 20,
+    EXPIRY_DAYS: 365,        // Cookie fallback expires in 1 year
     ALERTS_KEY: 'mave_alerts', // Arrival alerts live in localStorage
     MAX_ALERTS: 10,
+    MAP_VIEWS_KEY: 'mave_map_views', // Saved line sets for the Mapa tab
+    MAX_MAP_VIEWS: 10,
+    // Every localStorage key the app uses (for "Limpar todos os dados")
+    APP_KEYS: ['mave_favorites', 'mave_alerts', 'mave_alert_minutes', 'mave_alert_sound', 'mave_nearby_radius', 'mave_nearby_manual', 'mave_install_dismissed', 'mave_map_views'],
 
     /**
-     * Get favorite stops from cookie
-     * @returns {Array} - Array of favorite stop objects {id, name, nameShort}
+     * Get favorite stops
+     * @returns {Array} - [{ id, name, nameShort, label?, routeIds? }]
+     *   label: custom name (defaults to name); routeIds: lines to show (empty/missing = all)
      */
     getFavorites() {
-        const cookieValue = this.getCookie(this.COOKIE_NAME);
+        try {
+            const raw = localStorage.getItem(this.FAVORITES_KEY);
+            if (raw !== null) {
+                const favorites = JSON.parse(raw);
+                return Array.isArray(favorites) ? favorites : [];
+            }
 
-        if (!cookieValue) {
-            return [];
+            // First run after the move from cookies: migrate them once
+            const fromCookie = this.readFavoritesCookie();
+            if (fromCookie.length > 0) {
+                localStorage.setItem(this.FAVORITES_KEY, JSON.stringify(fromCookie));
+                this.deleteCookie(this.COOKIE_NAME);
+            }
+            return fromCookie;
+        } catch (error) {
+            // localStorage unavailable (private mode etc.): use the cookie
+            return this.readFavoritesCookie();
         }
+    },
+
+    readFavoritesCookie() {
+        const cookieValue = this.getCookie(this.COOKIE_NAME);
+        if (!cookieValue) return [];
 
         try {
-            return JSON.parse(decodeURIComponent(cookieValue));
+            const favorites = JSON.parse(decodeURIComponent(cookieValue));
+            return Array.isArray(favorites) ? favorites : [];
         } catch (error) {
             console.error('Error parsing favorites cookie:', error);
             return [];
         }
+    },
+
+    /**
+     * Get one favorite
+     * @param {string} stopId - Stop ID
+     * @returns {object|undefined}
+     */
+    getFavorite(stopId) {
+        return this.getFavorites().find(s => s.id === stopId);
+    },
+
+    /**
+     * Name to show for a favorite (custom label or the stop name)
+     * @param {object} favorite
+     * @returns {string}
+     */
+    favoriteLabel(favorite) {
+        return (favorite.label && favorite.label.trim()) || favorite.name;
+    },
+
+    /**
+     * Change a favorite's custom name and line filter
+     * @param {string} stopId - Stop ID
+     * @param {object} changes - { label?: string, routeIds?: Array<string> }
+     */
+    updateFavorite(stopId, changes) {
+        const favorites = this.getFavorites();
+        const favorite = favorites.find(s => s.id === stopId);
+        if (!favorite) return;
+
+        if ('label' in changes) {
+            const label = (changes.label || '').trim();
+            // Same as the stop name = no custom label
+            if (label && label !== favorite.name) favorite.label = label;
+            else delete favorite.label;
+        }
+        if ('routeIds' in changes) {
+            const routeIds = (changes.routeIds || []).map(String);
+            if (routeIds.length > 0) favorite.routeIds = routeIds;
+            else delete favorite.routeIds;
+        }
+
+        this.saveFavorites(favorites);
+    },
+
+    /**
+     * Point favorites at another stop ID (e.g. the merged stop of both road sides),
+     * dropping duplicates. Saves only if something changed.
+     * @param {Function} mapId - (stopId) => new stop ID
+     */
+    remapFavorites(mapId) {
+        const favorites = this.getFavorites();
+        const seen = new Set();
+        const remapped = [];
+        let changed = false;
+
+        favorites.forEach(fav => {
+            const id = mapId(fav.id) || fav.id;
+            if (id !== fav.id) changed = true;
+            if (seen.has(id)) {
+                changed = true;
+                return;
+            }
+            seen.add(id);
+            remapped.push({ ...fav, id });
+        });
+
+        if (changed) this.saveFavorites(remapped);
+    },
+
+    /**
+     * Move a favorite up (-1) or down (+1) in the list
+     * @param {string} stopId - Stop ID
+     * @param {number} delta - -1 or +1
+     */
+    moveFavorite(stopId, delta) {
+        const favorites = this.getFavorites();
+        const index = favorites.findIndex(s => s.id === stopId);
+        const target = index + delta;
+        if (index < 0 || target < 0 || target >= favorites.length) return;
+
+        [favorites[index], favorites[target]] = [favorites[target], favorites[index]];
+        this.saveFavorites(favorites);
     },
 
     /**
@@ -94,16 +202,38 @@ const Storage = {
     },
 
     /**
-     * Persist favorites array to cookie
+     * Persist favorites array (localStorage, cookie if that's unavailable)
      * @param {Array} favorites - Array of favorite stop objects
      */
     saveFavorites(favorites) {
+        try {
+            localStorage.setItem(this.FAVORITES_KEY, JSON.stringify(favorites));
+            return;
+        } catch (error) {
+            // localStorage unavailable: fall back to the cookie
+        }
+
         if (favorites.length === 0) {
             this.deleteCookie(this.COOKIE_NAME);
             return;
         }
 
         this.setCookie(this.COOKIE_NAME, encodeURIComponent(JSON.stringify(favorites)), this.EXPIRY_DAYS);
+    },
+
+    /**
+     * Delete everything the app saved in this browser: favorites, alerts and preferences
+     */
+    clearAll() {
+        this.APP_KEYS.forEach(key => {
+            try {
+                localStorage.removeItem(key);
+            } catch (error) {
+                // Storage unavailable: nothing saved there
+            }
+        });
+        this.deleteCookie(this.COOKIE_NAME);
+        this.deleteCookie(this.LEGACY_COOKIE_NAME);
     },
 
     /**
@@ -150,6 +280,58 @@ const Storage = {
      */
     removeAlert(alertId) {
         this.saveAlerts(this.getAlerts().filter(a => a.id !== alertId));
+    },
+
+    /**
+     * Saved line views of the Mapa tab
+     * @returns {Array} - [{ id, name, routeIds }]
+     */
+    getMapViews() {
+        try {
+            const views = JSON.parse(localStorage.getItem(this.MAP_VIEWS_KEY));
+            return Array.isArray(views) ? views : [];
+        } catch (error) {
+            return [];
+        }
+    },
+
+    /**
+     * Save a line view
+     * @param {string} name - Name shown on the button
+     * @param {Array<string>} routeIds - Lines in the view
+     * @returns {boolean} - False if the limit was reached or storage is unavailable
+     */
+    saveMapView(name, routeIds) {
+        const views = this.getMapViews();
+        if (views.length >= this.MAX_MAP_VIEWS) return false;
+
+        views.push({
+            id: String(Date.now()),
+            name: name.trim(),
+            routeIds: routeIds.map(String)
+        });
+        return this.saveMapViews(views);
+    },
+
+    renameMapView(id, name) {
+        const views = this.getMapViews();
+        const view = views.find(v => v.id === id);
+        if (!view || !name.trim()) return;
+        view.name = name.trim();
+        this.saveMapViews(views);
+    },
+
+    removeMapView(id) {
+        this.saveMapViews(this.getMapViews().filter(v => v.id !== id));
+    },
+
+    saveMapViews(views) {
+        try {
+            localStorage.setItem(this.MAP_VIEWS_KEY, JSON.stringify(views));
+            return true;
+        } catch (error) {
+            return false;
+        }
     },
 
     clearAlerts() {

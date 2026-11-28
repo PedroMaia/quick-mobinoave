@@ -287,7 +287,8 @@ const Nearby = {
         const dLon = this.MAX_RADIUS / (111320 * Math.cos(lat * Math.PI / 180));
 
         const result = [];
-        for (const stop of App.stops) {
+        // Merged stops: each stop once, not once per side of the road
+        for (const stop of App.stopGroups) {
             const sLat = stop.position.lat;
             const sLon = stop.position.lon;
             if (Math.abs(sLat - lat) > dLat || Math.abs(sLon - lon) > dLon) continue;

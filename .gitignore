@@ -16,3 +16,7 @@ npm-debug.log*
 
 # Optional
 node_modules/
+
+# Claude Code personal settings and hooks (local only)
+.claude/settings.local.json
+.claude/hooks/

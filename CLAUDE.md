@@ -1,0 +1,3 @@
+- Project context: load the `project-map` skill. Code search: use the `explorer` agent (Haiku). After big changes: `/update-map <feature>`.
+- Rules: edit files only, no git except via `/commit` (never push), ask before any other shell command. Bump `?v=` in index.html for changed JS/CSS.
+- At the end of a feature, suggest `/commit` in one line.

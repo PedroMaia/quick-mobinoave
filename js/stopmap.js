@@ -37,13 +37,22 @@ const StopMap = {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         }).addTo(this.map);
 
-        L.circleMarker(stopLatLng, {
-            radius: 8,
-            color: '#fff',
-            weight: 3,
-            fillColor: '#dc3545',
-            fillOpacity: 1
-        }).bindTooltip(App.escapeHTML(stop.name)).addTo(this.map);
+        // A merged stop has one marker per side of the road
+        const members = (stop.stops || [stop]).filter(s => s.position);
+        members.forEach(member => {
+            L.circleMarker([member.position.lat, member.position.lon], {
+                radius: 8,
+                color: '#fff',
+                weight: 3,
+                fillColor: '#dc3545',
+                fillOpacity: 1
+            }).bindTooltip(App.escapeHTML(`${member.name} · ${member.nameShort}`)).addTo(this.map);
+        });
+
+        if (members.length > 1) {
+            const bounds = L.latLngBounds(members.map(m => [m.position.lat, m.position.lon]));
+            this.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 });
+        }
     },
 
     /**

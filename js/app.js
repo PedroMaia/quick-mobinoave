@@ -3,8 +3,11 @@
  */
 
 const App = {
-    stops: [],           // Cached stops data
+    stops: [],           // Cached stops data (one per side of the road, as the API returns them)
     stopsById: new Map(), // Stop lookup by ID
+    stopGroups: [],      // Stops merged by name + proximity: what the lists show
+    groupByStopId: new Map(), // Any member stop ID -> its group
+    GROUP_MAX_METERS: 500,    // Same-name stops further apart than this stay separate
     routes: [],          // Active routes (bus lines)
     routeStopsCache: {}, // routeId -> ordered array of stop IDs
     selectedRouteId: null, // Active bus line filter
@@ -12,8 +15,20 @@ const App = {
     currentStop: null,   // Currently selected stop
     currentRoutes: [],   // Routes (with live data) shown in the stop page
     refreshInterval: null, // Auto-refresh interval ID
-    activeTab: 'stops',  // 'stops' or 'nearby'
+    activeTab: 'stops',  // Key of VIEWS
     stopsReady: null,    // Promise for the initial stops load (used by Nearby)
+    favoriteRouteFilter: null, // Lines to show when the stop was opened from a filtered favorite
+    showAllRoutes: false,      // "Mostrar todas as linhas" pressed on a filtered favorite
+    favoriteEditor: null,      // { stopId, onSave } while the favorite dialog is open
+
+    // Main tabs -> view element and the module that drives it
+    VIEWS: {
+        stops: { el: 'stopListView' },
+        nearby: { el: 'nearbyView', module: () => Nearby },
+        map: { el: 'liveMapView', module: () => LiveMap },
+        lines: { el: 'linesView', module: () => Lines },
+        settings: { el: 'settingsView', module: () => Settings }
+    },
 
     /**
      * Initialize the application
@@ -28,6 +43,7 @@ const App = {
         this.setupEventListeners();
         this.registerServiceWorker();
         Alerts.init();
+        Install.init();
 
         // Load stops and bus lines from API
         this.stopsReady = this.loadStops();
@@ -88,13 +104,26 @@ const App = {
         document.getElementById('routesList').addEventListener('click', (e) => {
             const btn = e.target.closest('[data-action]');
             if (!btn) return;
-            const route = this.currentRoutes.find(r => String(r.id) === btn.getAttribute('data-route-id'));
+
+            if (btn.getAttribute('data-action') === 'toggle-routes') {
+                this.showAllRoutes = !this.showAllRoutes;
+                this.renderRoutes(this.currentRoutes);
+                return;
+            }
+
+            // Each card is one line at one side of the road
+            const route = this.currentRoutes.find(r => r.key === btn.getAttribute('data-key'));
             if (!route) return;
 
-            if (btn.getAttribute('data-action') === 'alert') {
-                Alerts.openDialog(route, this.currentStop);
+            const action = btn.getAttribute('data-action');
+            if (action === 'alert') {
+                Alerts.openDialog(route, route.stop);
+            } else if (action === 'line-map') {
+                // Bus already passed this stop: show the whole line on the Mapa tab
+                this.showTab('map');
+                LiveMap.setLineFilter([String(route.id)]);
             } else {
-                BusMap.open(route, this.currentStop);
+                BusMap.open(route, route.stop);
             }
         });
 
@@ -104,15 +133,38 @@ const App = {
                 this.showTab(tab.getAttribute('data-tab'));
             });
         });
+
+        // Favorite dialog
+        document.getElementById('favoriteSaveBtn').addEventListener('click', () => this.saveFavoriteEditor());
+        document.getElementById('favoriteAllLines').addEventListener('change', (e) => {
+            document.querySelectorAll('#favoriteLines input[type="checkbox"]').forEach(box => {
+                box.checked = e.target.checked;
+            });
+        });
+        document.getElementById('favoriteLines').addEventListener('change', () => {
+            const boxes = [...document.querySelectorAll('#favoriteLines input[type="checkbox"]')];
+            document.getElementById('favoriteAllLines').checked = boxes.every(box => box.checked);
+        });
     },
 
     /**
      * Switch between the main tabs
-     * @param {string} name - 'stops' or 'nearby'
+     * @param {string} name - Key of VIEWS
      */
     showTab(name) {
-        this.activeTab = name;
+        this.activeTab = this.VIEWS[name] ? name : 'stops';
         this.showStopListView();
+    },
+
+    /**
+     * Open the Paragens tab filtered to one line (from the Lines tab and the live map)
+     * @param {string} routeId - Route ID
+     */
+    showRouteStops(routeId) {
+        this.activeTab = 'stops';
+        this.showStopListView();
+        this.setRouteFilter(routeId);
+        window.scrollTo({ top: 0 });
     },
 
     /**
@@ -128,6 +180,13 @@ const App = {
             // Sort alphabetically by name
             this.stops.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
             this.stopsById = new Map(this.stops.map(stop => [stop.id, stop]));
+            this.buildStopGroups();
+
+            // Favorites saved on either side now point at the merged stop
+            Storage.remapFavorites(id => {
+                const group = this.groupByStopId.get(id);
+                return group && group.id;
+            });
 
             // Display stops (respecting any active filters)
             this.applyFilters();
@@ -145,6 +204,48 @@ const App = {
             `);
             console.error('Error loading stops:', error);
         }
+    },
+
+    /**
+     * Merge stops with the same name that are close together (one per side of the road)
+     * into groups: { id, name, nameShort, position, stops: [members] }
+     */
+    buildStopGroups() {
+        const byName = new Map();
+        this.stops.forEach(stop => {
+            const key = stop.name.trim().toLowerCase();
+            if (!byName.has(key)) byName.set(key, []);
+            byName.get(key).push(stop);
+        });
+
+        const groups = [];
+        byName.forEach(stops => {
+            const clusters = [];
+            stops.forEach(stop => {
+                const cluster = clusters.find(c => Geo.distanceMeters(
+                    c[0].position.lat, c[0].position.lon, stop.position.lat, stop.position.lon
+                ) <= this.GROUP_MAX_METERS);
+                if (cluster) cluster.push(stop);
+                else clusters.push([stop]);
+            });
+
+            clusters.forEach(members => {
+                // Smallest ID first: stable group ID for favorites and links
+                members.sort((a, b) => (parseInt(a.id) || 0) - (parseInt(b.id) || 0) || String(a.id).localeCompare(String(b.id)));
+                groups.push({
+                    id: members[0].id,
+                    name: members[0].name,
+                    nameShort: members.map(s => s.nameShort).join(' · '),
+                    position: members[0].position,
+                    stops: members
+                });
+            });
+        });
+
+        groups.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+        this.stopGroups = groups;
+        this.groupByStopId = new Map();
+        groups.forEach(group => group.stops.forEach(stop => this.groupByStopId.set(stop.id, group)));
     },
 
     /**
@@ -171,6 +272,7 @@ const App = {
                     </option>
                 `).join('')}
             `;
+            routeFilter.parentElement.style.display = '';
         } catch (error) {
             // Line filter is optional: hide it and keep the rest of the app working
             console.error('Error loading routes:', error);
@@ -239,13 +341,19 @@ const App = {
      * Apply bus line filter and search text, then render
      */
     applyFilters() {
-        let stops = this.stops;
+        let stops = this.stopGroups;
 
-        // Bus line filter: only that line's stops, in route order
+        // Bus line filter: only that line's stops, in route order (each merged stop once)
         if (this.selectedRouteId && this.routeStopsCache[this.selectedRouteId]) {
-            stops = this.routeStopsCache[this.selectedRouteId]
-                .map(id => this.stopsById.get(id))
-                .filter(Boolean);
+            const seen = new Set();
+            stops = [];
+            this.routeStopsCache[this.selectedRouteId].forEach(id => {
+                const group = this.groupByStopId.get(id);
+                if (group && !seen.has(group.id)) {
+                    seen.add(group.id);
+                    stops.push(group);
+                }
+            });
         }
 
         this.renderRouteFilterInfo(stops.length);
@@ -279,11 +387,9 @@ const App = {
         container.innerHTML = `
             <div class="d-flex align-items-center justify-content-between route-filter-info">
                 <div>
-                    <span class="badge" style="background-color: #${route.color || '6c757d'}">
-                        ${this.escapeHTML(route.nameShort)}
-                    </span>
+                    <span class="line-sign" style="background-color: #${route.color || '6c757d'}">${this.escapeHTML(route.nameShort)}</span>
                     <span class="ms-2 small">${this.escapeHTML(route.name)}</span>
-                    <span class="ms-2 small text-muted">• ${stopCount} paragens</span>
+                    <span class="ms-2 small text-muted">(${stopCount} paragens)</span>
                 </div>
                 <button class="btn btn-sm btn-outline-secondary" id="clearRouteFilterBtn" aria-label="Remover filtro de linha">✕</button>
             </div>
@@ -318,7 +424,7 @@ const App = {
                         </h6>
                         <small class="text-muted">${this.escapeHTML(stop.nameShort)}</small>
                     </div>
-                    <span class="badge bg-primary rounded-pill">›</span>
+                    <span class="stop-chevron" aria-hidden="true">›</span>
                 </div>
             </a>
         `).join('');
@@ -338,12 +444,16 @@ const App = {
     /**
      * Handle stop selection
      * @param {string} stopId - Selected stop ID
+     * @param {object} options - { routeIds }: only show these lines (filtered favorite)
      */
-    async selectStop(stopId) {
-        const stop = this.stops.find(s => s.id === stopId);
+    async selectStop(stopId, options = {}) {
+        // Any side's ID opens the merged stop (alerts and notifications keep the side's ID)
+        const stop = this.groupByStopId.get(stopId);
         if (!stop) return;
 
         this.currentStop = stop;
+        this.favoriteRouteFilter = options.routeIds && options.routeIds.length > 0 ? options.routeIds.map(String) : null;
+        this.showAllRoutes = false;
         console.log('Selected stop:', stop);
 
         // Load and show stop details
@@ -357,22 +467,52 @@ const App = {
         const favorites = Storage.getFavorites();
         const favoritesContainer = document.getElementById('favoriteStops');
 
+        // Saved Mapa views: one tap opens the map with those lines
+        const views = Storage.getMapViews();
+        const viewsHTML = views.length === 0 ? '' : `
+            <div class="mb-3">
+                <h6 class="text-muted mb-2">Vistas do mapa</h6>
+                <div class="d-flex flex-wrap gap-2">
+                    ${views.map(view => `
+                        <button class="btn btn-sm btn-outline-primary map-view-shortcut" data-view-id="${this.escapeHTML(view.id)}">
+                            ${this.escapeHTML(view.name)}
+                            ${this.favoriteLineBadges({ routeIds: view.routeIds })}
+                        </button>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+        const wireViews = () => {
+            favoritesContainer.querySelectorAll('.map-view-shortcut').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const view = Storage.getMapViews().find(v => v.id === btn.getAttribute('data-view-id'));
+                    if (!view) return;
+                    this.showTab('map');
+                    LiveMap.setLineFilter(view.routeIds);
+                });
+            });
+        };
+
         if (favorites.length === 0) {
             favoritesContainer.innerHTML = `
+                ${viewsHTML}
                 <p class="small text-muted mb-0">
                     ⭐ Toque na estrela de uma paragem para a guardar nos favoritos.
                 </p>
             `;
+            wireViews();
             return;
         }
 
         favoritesContainer.innerHTML = `
+            ${viewsHTML}
             <div class="mb-3">
                 <h6 class="text-muted mb-2">⭐ Favoritos</h6>
                 <div class="d-flex flex-wrap gap-2">
-                    ${favorites.map(stop => `
-                        <button class="btn btn-sm btn-outline-primary favorite-stop-btn" data-stop-id="${stop.id}">
-                            ${this.escapeHTML(stop.name)}
+                    ${favorites.map(fav => `
+                        <button class="btn btn-sm btn-outline-primary favorite-stop-btn" data-stop-id="${this.escapeHTML(fav.id)}">
+                            ${this.escapeHTML(Storage.favoriteLabel(fav))}
+                            ${this.favoriteLineBadges(fav)}
                         </button>
                     `).join('')}
                 </div>
@@ -382,27 +522,177 @@ const App = {
         // Add click handlers for favorite stops
         favoritesContainer.querySelectorAll('.favorite-stop-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                const stopId = btn.getAttribute('data-stop-id');
-                this.selectStop(stopId);
+                const fav = Storage.getFavorite(btn.getAttribute('data-stop-id'));
+                if (fav) this.selectStop(fav.id, { routeIds: fav.routeIds });
             });
         });
+        wireViews();
     },
 
     /**
-     * Update the favorite toggle button in the stop detail view
+     * Small line badges for a favorite limited to some lines
+     * @param {object} fav - Favorite
+     * @returns {string} - HTML ('' when it shows all lines)
+     */
+    favoriteLineBadges(fav) {
+        if (!fav.routeIds || fav.routeIds.length === 0) return '';
+
+        return fav.routeIds.map(id => {
+            const route = this.routes.find(r => String(r.id) === String(id));
+            const color = (route && route.color) || '6c757d';
+            const label = route ? route.nameShort : id;
+            return `<span class="badge favorite-line-badge" style="background-color: #${this.escapeHTML(color)}">${this.escapeHTML(label)}</span>`;
+        }).join('');
+    },
+
+    /**
+     * "Todas as linhas" or "Linhas 101, 105" for a favorite
+     * @param {object} fav - Favorite
+     * @returns {string} - Escaped text
+     */
+    favoriteLinesText(fav) {
+        if (!fav.routeIds || fav.routeIds.length === 0) return 'Todas as linhas';
+
+        const names = fav.routeIds.map(id => {
+            const route = this.routes.find(r => String(r.id) === String(id));
+            return route ? route.nameShort : id;
+        });
+        return this.escapeHTML(`${names.length === 1 ? 'Linha' : 'Linhas'} ${names.join(', ')}`);
+    },
+
+    /**
+     * Update the favorite toggle (and edit button) in the stop detail view
      */
     renderFavoriteToggle() {
         const btn = document.getElementById('favoriteToggle');
         if (!btn || !this.currentStop) return;
 
-        const isFavorite = Storage.isFavorite(this.currentStop.id);
+        const favorite = Storage.getFavorite(this.currentStop.id);
+        const isFavorite = Boolean(favorite);
         btn.classList.toggle('active', isFavorite);
         btn.innerHTML = isFavorite ? '★ Remover dos favoritos' : '☆ Adicionar aos favoritos';
         btn.setAttribute('aria-pressed', isFavorite ? 'true' : 'false');
+
+        const editBtn = document.getElementById('favoriteEdit');
+        if (editBtn) editBtn.style.display = isFavorite ? '' : 'none';
+
+        const info = document.getElementById('favoriteInfo');
+        if (info) {
+            const custom = isFavorite && (favorite.label || (favorite.routeIds && favorite.routeIds.length > 0));
+            info.innerHTML = custom
+                ? `⭐ ${this.escapeHTML(Storage.favoriteLabel(favorite))} · ${this.favoriteLinesText(favorite)}`
+                : '';
+        }
     },
 
     /**
-     * Show the active tab (stop list or nearby stops)
+     * Open the dialog to rename a favorite and pick the lines it shows
+     * @param {string} stopId - Favorite stop ID
+     * @param {Function} onSave - Called after saving
+     */
+    async openFavoriteEditor(stopId, onSave = null) {
+        const fav = Storage.getFavorite(stopId);
+        if (!fav) return;
+        this.favoriteEditor = { stopId, onSave };
+
+        document.getElementById('favoriteModalStop').textContent = fav.name;
+        const nameInput = document.getElementById('favoriteName');
+        nameInput.value = Storage.favoriteLabel(fav);
+        nameInput.placeholder = fav.name;
+
+        const linesBox = document.getElementById('favoriteLines');
+        const allBox = document.getElementById('favoriteAllLines');
+        const saveBtn = document.getElementById('favoriteSaveBtn');
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('favoriteModal')).show();
+
+        // Lines serving the stop: already loaded on its page, otherwise fetch them
+        let routes;
+        if (this.currentStop && this.currentStop.id === stopId && this.currentRoutes.length > 0) {
+            routes = this.currentRoutes;
+        } else {
+            linesBox.innerHTML = '<p class="small text-muted mb-0">A carregar linhas...</p>';
+            saveBtn.disabled = true;
+            try {
+                const group = this.groupByStopId.get(stopId);
+                routes = group ? await this.loadGroupRoutes(group) : await MaveAPI.getStopRoutes(stopId);
+            } catch (error) {
+                console.error('Error loading favorite lines:', error);
+                routes = [];
+            }
+            saveBtn.disabled = false;
+            // Dialog was reopened for another stop meanwhile
+            if (!this.favoriteEditor || this.favoriteEditor.stopId !== stopId) return;
+        }
+
+        // A line serving both sides of the road is listed once
+        const uniqueRoutes = new Map();
+        routes.forEach(route => {
+            if (!uniqueRoutes.has(String(route.id))) uniqueRoutes.set(String(route.id), route);
+        });
+        routes = [...uniqueRoutes.values()].sort((a, b) => (parseInt(a.nameShort) || 0) - (parseInt(b.nameShort) || 0));
+        const chosen = new Set((fav.routeIds || []).map(String));
+        const all = chosen.size === 0;
+
+        if (routes.length === 0) {
+            linesBox.innerHTML = '<p class="small text-muted mb-0">Não foi possível carregar as linhas desta paragem.</p>';
+            allBox.checked = true;
+            allBox.disabled = true;
+            return;
+        }
+        allBox.disabled = false;
+        allBox.checked = all;
+
+        linesBox.innerHTML = routes.map(route => {
+            const id = this.escapeHTML(String(route.id));
+            return `
+                <input type="checkbox" class="btn-check" id="favLine${id}" value="${id}" autocomplete="off" ${all || chosen.has(String(route.id)) ? 'checked' : ''}>
+                <label class="btn btn-sm btn-outline-secondary favorite-line-option" for="favLine${id}">
+                    <span class="badge" style="background-color: #${this.escapeHTML(route.color || '6c757d')}">${this.escapeHTML(route.nameShort)}</span>
+                </label>
+            `;
+        }).join('');
+    },
+
+    /**
+     * Save the favorite dialog
+     */
+    saveFavoriteEditor() {
+        if (!this.favoriteEditor) return;
+        const { stopId, onSave } = this.favoriteEditor;
+
+        const boxes = [...document.querySelectorAll('#favoriteLines input[type="checkbox"]')];
+        const checked = boxes.filter(box => box.checked).map(box => box.value);
+
+        if (boxes.length > 0 && checked.length === 0) {
+            alert('Escolha pelo menos uma linha.');
+            return;
+        }
+
+        // All lines ticked = no filter (new lines at the stop show up too)
+        const routeIds = checked.length === boxes.length ? [] : checked;
+        Storage.updateFavorite(stopId, {
+            label: document.getElementById('favoriteName').value,
+            ...(boxes.length > 0 ? { routeIds } : {})
+        });
+
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('favoriteModal')).hide();
+        this.favoriteEditor = null;
+
+        // Apply to the stop page right away
+        if (this.currentStop && this.currentStop.id === stopId &&
+            document.getElementById('stopDetailView').style.display !== 'none') {
+            const fav = Storage.getFavorite(stopId);
+            this.favoriteRouteFilter = fav && fav.routeIds ? fav.routeIds : null;
+            this.showAllRoutes = false;
+            this.renderFavoriteToggle();
+            if (this.currentRoutes.length > 0) this.renderRoutes(this.currentRoutes);
+        }
+
+        if (onSave) onSave();
+    },
+
+    /**
+     * Show the active tab
      */
     showStopListView() {
         // Clear refresh interval when leaving detail view
@@ -413,11 +703,11 @@ const App = {
         BusMap.destroy();
         StopMap.destroy();
 
-        const isNearby = this.activeTab === 'nearby';
         document.getElementById('mainTabs').style.display = '';
-        document.getElementById('stopListView').style.display = isNearby ? 'none' : 'block';
-        document.getElementById('nearbyView').style.display = isNearby ? 'block' : 'none';
         document.getElementById('stopDetailView').style.display = 'none';
+        Object.entries(this.VIEWS).forEach(([name, view]) => {
+            document.getElementById(view.el).style.display = name === this.activeTab ? 'block' : 'none';
+        });
 
         document.querySelectorAll('#mainTabs [data-tab]').forEach(tab => {
             const active = tab.getAttribute('data-tab') === this.activeTab;
@@ -425,8 +715,12 @@ const App = {
             tab.setAttribute('aria-selected', active ? 'true' : 'false');
         });
 
-        if (isNearby) {
-            Nearby.show();
+        // The live map polls: stop it whenever it's off screen
+        if (this.activeTab !== 'map') LiveMap.hide();
+
+        const module = this.VIEWS[this.activeTab].module;
+        if (module) {
+            module().show();
             return;
         }
 
@@ -448,9 +742,11 @@ const App = {
     async loadStopDetails() {
         // Switch to detail view
         document.getElementById('mainTabs').style.display = 'none';
-        document.getElementById('stopListView').style.display = 'none';
-        document.getElementById('nearbyView').style.display = 'none';
+        Object.values(this.VIEWS).forEach(view => {
+            document.getElementById(view.el).style.display = 'none';
+        });
         document.getElementById('stopDetailView').style.display = 'block';
+        LiveMap.hide();
 
         // Clear any existing refresh interval
         if (this.refreshInterval) {
@@ -470,7 +766,11 @@ const App = {
                 <div class="card-body">
                     <h5 class="card-title">${this.escapeHTML(this.currentStop.name)}</h5>
                     <p class="card-text text-muted">${this.escapeHTML(this.currentStop.nameShort)}</p>
-                    <button id="favoriteToggle" class="btn btn-sm btn-outline-warning favorite-toggle" aria-pressed="false"></button>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button id="favoriteToggle" class="btn btn-sm btn-outline-warning favorite-toggle" aria-pressed="false"></button>
+                        <button id="favoriteEdit" class="btn btn-sm btn-outline-secondary" style="display: none;">✏️ Nome e linhas</button>
+                    </div>
+                    <p id="favoriteInfo" class="small text-muted mb-0 mt-2"></p>
                 </div>
             </div>
         `;
@@ -478,7 +778,15 @@ const App = {
         this.renderFavoriteToggle();
         document.getElementById('favoriteToggle').addEventListener('click', () => {
             Storage.toggleFavorite(this.currentStop);
+            // Unfavorited: drop its line filter
+            if (!Storage.isFavorite(this.currentStop.id) && this.favoriteRouteFilter) {
+                this.favoriteRouteFilter = null;
+                if (this.currentRoutes.length > 0) this.renderRoutes(this.currentRoutes);
+            }
             this.renderFavoriteToggle();
+        });
+        document.getElementById('favoriteEdit').addEventListener('click', () => {
+            this.openFavoriteEditor(this.currentStop.id);
         });
 
         // Map of the stop (not awaited: routes load in parallel)
@@ -507,8 +815,8 @@ const App = {
         const stop = this.currentStop;
 
         try {
-            // Load routes for this stop
-            const routes = await MaveAPI.getStopRoutes(stop.id);
+            // Load routes for every side of the road of this stop
+            const routes = await this.loadGroupRoutes(stop);
             console.log(`Loaded ${routes.length} routes for stop`);
 
             // Load live data for each route
@@ -541,21 +849,118 @@ const App = {
      * @returns {Promise<Array>} - Routes with live data added
      */
     async enrichRoutesWithLiveData(routes) {
-        // Process routes in parallel
-        const enrichedRoutes = await Promise.all(
-            routes.map(async (route) => {
-                try {
-                    route.liveData = await MaveAPI.getArrivals(route.id, this.currentStop.id);
-                } catch (error) {
-                    console.error(`Error enriching route ${route.id}:`, error);
+        // One lookup per line, even when it serves both sides of the road
+        const byLine = new Map();
+        routes.forEach(route => {
+            const id = String(route.id);
+            if (!byLine.has(id)) byLine.set(id, []);
+            byLine.get(id).push(route);
+        });
+
+        await Promise.all([...byLine.entries()].map(async ([routeId, lineRoutes]) => {
+            try {
+                const result = await MaveAPI.getArrivalsAtStops(routeId, lineRoutes.map(r => r.stop.id));
+                lineRoutes.forEach(route => {
+                    const entry = result.get(String(route.stop.id));
+                    route.liveData = entry ? entry.arrivals : [];
+                    route.passed = entry ? entry.passed : [];
+                });
+            } catch (error) {
+                console.error(`Error enriching route ${routeId}:`, error);
+                lineRoutes.forEach(route => {
                     route.liveData = [];
-                }
+                    route.passed = [];
+                });
+            }
+        }));
 
-                return route;
-            })
+        return routes;
+    },
+
+    /**
+     * Lines serving every side of a merged stop, each tagged with its side
+     * @param {object} group - Stop group { stops: [members] }
+     * @returns {Promise<Array>} - Routes with { stop, key, direction }
+     */
+    async loadGroupRoutes(group) {
+        const members = group.stops || [group];
+        const perSide = await Promise.all(members.map(async (member) => {
+            const routes = await MaveAPI.getStopRoutes(member.id);
+            return routes.map(route => ({
+                ...route,
+                stop: member,
+                key: `${member.id}:${route.id}`,
+                direction: this.mainDirection(route.journeys)
+            }));
+        }));
+        return perSide.flat();
+    },
+
+    /**
+     * Most common journey direction (0 or 1) of a line at one side of the road
+     * @param {Array} journeys
+     * @returns {number|null}
+     */
+    mainDirection(journeys) {
+        if (!journeys || journeys.length === 0) return null;
+        const counts = [0, 0];
+        journeys.forEach(j => {
+            if (j.direction === 0 || j.direction === 1) counts[j.direction]++;
+        });
+        if (counts[0] === 0 && counts[1] === 0) return null;
+        return counts[1] > counts[0] ? 1 : 0;
+    },
+
+    /**
+     * "→ Famalicão (Estação Rodoviária)" for a line at one side of a merged stop
+     * Line names read "ORIGIN - DESTINATION VIA ..."; direction 0 = origin → destination
+     * @param {object} route - Route from loadGroupRoutes
+     * @returns {string} - Plain text ('' when the stop has a single side)
+     */
+    directionLabel(route) {
+        if (!this.currentStop || !this.currentStop.stops || this.currentStop.stops.length < 2) return '';
+
+        const destination = this.destinationOf(route.name, route.direction);
+        return destination ? `→ ${destination}` : `Paragem ${route.stop.nameShort}`;
+    },
+
+    /**
+     * Where a trip is heading, from the line name and the trip direction
+     * @param {string} routeName - "ORIGIN - DESTINATION VIA ..."
+     * @param {number|null} direction - 0 = origin → destination, 1 = back
+     * @returns {string} - "Famalicão (Estação Rodoviária)", or '' when unknown
+     */
+    destinationOf(routeName, direction) {
+        if (direction !== 0 && direction !== 1) return '';
+        const ends = String(routeName || '').replace(/\s+VIA\s+.*$/i, '').split(/\s+-\s+/);
+        return ends.length === 2 ? this.titleCase(ends[direction === 0 ? 1 : 0]) : '';
+    },
+
+    /**
+     * "Passou há ~12 min · → Famalicão" for the bus that last passed this stop
+     * @param {object} route - Route with passed[] from enrichRoutesWithLiveData
+     * @returns {string} - Plain text, or '' when none
+     */
+    passedLabel(route) {
+        const last = route.passed && route.passed[0];
+        if (!last) return '';
+
+        const now = new Date();
+        const nowSeconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        const minutes = Math.max(1, Math.round((nowSeconds - last.passedAt) / 60));
+        const destination = this.destinationOf(route.name, last.direction);
+        // "~": the time is the timetable's, the bus may have been a bit early or late
+        return `Passou há ~${minutes} min${destination ? ` · → ${destination}` : ''}`;
+    },
+
+    /**
+     * "FAMALICÃO (ESTAÇÃO RODOVIÁRIA)" -> "Famalicão (Estação Rodoviária)"
+     */
+    titleCase(text) {
+        const small = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
+        return text.toLowerCase().replace(/[\p{L}.]+/gu, (word, offset) =>
+            offset > 0 && small.has(word) ? word : word.charAt(0).toUpperCase() + word.slice(1)
         );
-
-        return enrichedRoutes;
     },
 
     /**
@@ -584,63 +989,78 @@ const App = {
 
             const numA = parseInt(a.nameShort) || 0;
             const numB = parseInt(b.nameShort) || 0;
-            return numA - numB;
+            // Same line on both sides of the road: outbound first
+            return numA - numB || String(a.nameShort).localeCompare(String(b.nameShort), 'pt') ||
+                (a.direction ?? 2) - (b.direction ?? 2);
         });
 
         const now = new Date();
         const timeStr = now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 
-        const routesHTML = routes.map(route => {
+        // Opened from a favorite limited to some lines: show only those (unless none still serve the stop)
+        let visible = routes;
+        let toggleHTML = '';
+        if (this.favoriteRouteFilter) {
+            const wanted = new Set(this.favoriteRouteFilter);
+            const matching = routes.filter(r => wanted.has(String(r.id)));
+            const hidden = routes.length - matching.length;
+
+            if (matching.length > 0 && hidden > 0) {
+                if (!this.showAllRoutes) visible = matching;
+                toggleHTML = `
+                    <button type="button" class="btn btn-sm btn-outline-secondary w-100 mb-3" data-action="toggle-routes">
+                        ${this.showAllRoutes ? '⭐ Mostrar só as linhas do favorito' : `Mostrar todas as linhas (+${hidden})`}
+                    </button>
+                `;
+            }
+        }
+
+        const routesHTML = visible.map(route => {
             const nextJourneys = this.getNextJourneys(route.journeys, 3);
             const hasLiveData = route.liveData && route.liveData.length > 0;
+            const direction = this.directionLabel(route);
+            const passed = this.passedLabel(route);
+            const key = this.escapeHTML(route.key);
 
             return `
                 <div class="card mb-3 route-card">
                     <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <div>
-                                <h6 class="mb-1">
-                                    <span class="badge" style="background-color: #${route.color || '6c757d'}">
-                                        ${this.escapeHTML(route.nameShort)}
-                                    </span>
-                                    ${hasLiveData ? '<span class="badge bg-success ms-2">AO VIVO</span>' : ''}
-                                </h6>
-                                <p class="mb-0 small text-muted route-name">${this.escapeHTML(route.name)}</p>
+                        <div class="route-head">
+                            <span class="line-sign" style="background-color: #${route.color || '6c757d'}">${this.escapeHTML(route.nameShort)}</span>
+                            <div class="route-head-text">
+                                ${direction ? `<p class="route-direction">${this.escapeHTML(direction)}</p>` : ''}
+                                <p class="route-name">${this.escapeHTML(route.name)}</p>
                             </div>
                         </div>
 
                         ${hasLiveData ? `
-                            <div class="mt-3">
-                                <small class="text-success d-block mb-2">🚌 Próximos autocarros:</small>
-                                <div class="d-flex flex-wrap gap-2">
-                                    ${route.liveData.map(live => `
-                                        <span class="badge bg-success live-countdown">
-                                            ${live.dueInMinutes === 0 ? 'A chegar' : `${live.dueInMinutes} min`}
-                                        </span>
-                                    `).join('')}
-                                </div>
+                            <div class="arrivals" aria-label="Próximos autocarros">
+                                ${route.liveData.map((live, i) => live.dueInMinutes === 0
+                                    ? `<span class="live-countdown now">A chegar</span>`
+                                    : `<span class="live-countdown${i === 0 ? ' next' : ''}">${live.dueInMinutes}<span class="unit">min</span></span>`
+                                ).join('')}
                             </div>
+                            <div class="arrivals-note"><span class="live-dot" aria-hidden="true"></span>Em tempo real</div>
                         ` : ''}
 
+                        ${passed ? `<p class="route-passed">${this.escapeHTML(passed)}</p>` : ''}
+
                         ${nextJourneys.length > 0 ? `
-                            <div class="mt-3">
-                                <small class="text-muted d-block mb-2">${hasLiveData ? 'Horário programado:' : 'Próximas partidas:'}</small>
-                                <div class="d-flex flex-wrap gap-2">
-                                    ${nextJourneys.map(journey => `
-                                        <span class="badge bg-secondary journey-time">${journey}</span>
-                                    `).join('')}
-                                </div>
-                            </div>
-                        ` : !hasLiveData ? `
-                            <div class="mt-2">
-                                <small class="text-muted">Sem partidas agendadas</small>
-                            </div>
+                            <p class="schedule mb-0">
+                                ${hasLiveData ? 'Horário:' : 'Próximas partidas:'}
+                                ${nextJourneys.map(journey => `<span class="journey-time">${journey}</span>`).join('')}
+                            </p>
+                        ` : !hasLiveData && !passed ? `
+                            <p class="schedule mb-0">Sem partidas agendadas.</p>
                         ` : ''}
 
                         <div class="d-flex flex-wrap gap-2 mt-3 route-actions">
-                            <button type="button" class="btn btn-sm btn-outline-primary alert-btn" data-action="alert" data-route-id="${this.escapeHTML(String(route.id))}"></button>
+                            <button type="button" class="btn btn-sm btn-outline-primary alert-btn" data-action="alert" data-key="${key}"
+                                    data-route-id="${this.escapeHTML(String(route.id))}" data-stop-id="${this.escapeHTML(String(route.stop.id))}"></button>
                             ${hasLiveData ? `
-                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="map" data-route-id="${this.escapeHTML(String(route.id))}">🗺️ Ver no mapa</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="map" data-key="${key}">Ver no mapa</button>
+                            ` : passed ? `
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="line-map" data-key="${key}">Ver no mapa</button>
                             ` : ''}
                         </div>
                     </div>
@@ -650,10 +1070,9 @@ const App = {
 
         this.currentRoutes = routes;
         routesList.innerHTML = `
-            <div class="alert alert-success mb-3">
-                <small>✓ Dados em tempo real • Atualizado às ${timeStr} • Atualiza a cada 20s</small>
-            </div>
+            <p class="status-line">Atualizado às ${timeStr}. Atualiza a cada 20 segundos.</p>
             ${routesHTML}
+            ${toggleHTML}
         `;
         this.updateAlertButtons();
     },
@@ -665,7 +1084,7 @@ const App = {
         if (!this.currentStop) return;
 
         document.querySelectorAll('#routesList .alert-btn').forEach(btn => {
-            const alert = Storage.getAlert(this.currentStop.id, btn.getAttribute('data-route-id'));
+            const alert = Storage.getAlert(btn.getAttribute('data-stop-id'), btn.getAttribute('data-route-id'));
             btn.classList.toggle('active', Boolean(alert));
             btn.textContent = alert ? `🔔 Alerta ativo · ${alert.minutes} min` : '🔔 Avisar-me';
         });

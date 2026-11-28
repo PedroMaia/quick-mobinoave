@@ -134,6 +134,24 @@ const MaveAPI = {
      * @returns {Promise<Array>} - [{ vehicleId, dueInMinutes, position, shape, color, stopSequence, currentStopSequence }]
      */
     async getArrivals(routeId, stopId) {
+        const result = await this.getArrivalsAtStops(routeId, [stopId]);
+        const entry = result.get(String(stopId));
+        return entry ? entry.arrivals : [];
+    },
+
+    PASSED_MAX_SECONDS: 30 * 60, // Buses that passed a stop are listed for 30 min
+
+    /**
+     * Same as getArrivals for several stops of one line (e.g. both sides of the road),
+     * loading each bus's details only once. Also lists buses of the line that already
+     * passed the stop (still on that trip, within the last 30 min).
+     * @param {string} routeId - Route ID
+     * @param {Array<string>} stopIds - Stop IDs
+     * @returns {Promise<Map<string, { arrivals: Array, passed: Array }>>}
+     *   arrivals: nearest first (see getArrivals)
+     *   passed: [{ vehicleId, passedAt (scheduled, seconds since midnight), direction, position }], most recent first
+     */
+    async getArrivalsAtStops(routeId, stopIds) {
         const vehicles = await this.getLocations(routeId);
 
         const details = await Promise.all(
@@ -145,28 +163,52 @@ const MaveAPI = {
             )
         );
 
-        const arrivals = [];
+        const now = new Date();
+        const nowSeconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+        const result = new Map(stopIds.map(id => [String(id), { arrivals: [], passed: [] }]));
         details.forEach(vehicle => {
             if (!vehicle || !vehicle.journey || !vehicle.journey.circulations) return;
 
-            // dueInMinutes is only present on stops the bus hasn't reached yet
-            const circ = vehicle.journey.circulations.find(c =>
-                c.stage && String(c.stage.id) === String(stopId) && c.dueInMinutes !== undefined
-            );
-            if (!circ) return;
+            result.forEach(({ arrivals, passed }, stopId) => {
+                const circs = vehicle.journey.circulations.filter(c => c.stage && String(c.stage.id) === stopId);
 
-            arrivals.push({
-                vehicleId: vehicle.id,
-                dueInMinutes: circ.dueInMinutes,
-                position: vehicle.position,
-                shape: vehicle.journey.shape || null,
-                color: vehicle.route && vehicle.route.color,
-                stopSequence: circ.sequence,
-                currentStopSequence: vehicle.currentStopSequence
+                // dueInMinutes is only present on stops the bus hasn't reached yet
+                const circ = circs.find(c => c.dueInMinutes !== undefined);
+                if (!circ) {
+                    // Already passed on this trip: keep it for a while so the stop page can say so
+                    const done = circs
+                        .filter(c => c.sequence < vehicle.currentStopSequence && typeof c.departureTime === 'number')
+                        .pop();
+                    const ago = done ? nowSeconds - done.departureTime : -1;
+                    if (done && ago >= 0 && ago <= this.PASSED_MAX_SECONDS) {
+                        passed.push({
+                            vehicleId: vehicle.id,
+                            passedAt: done.departureTime,
+                            direction: vehicle.journey.direction,
+                            position: vehicle.position
+                        });
+                    }
+                    return;
+                }
+
+                arrivals.push({
+                    vehicleId: vehicle.id,
+                    dueInMinutes: circ.dueInMinutes,
+                    position: vehicle.position,
+                    shape: vehicle.journey.shape || null,
+                    color: vehicle.route && vehicle.route.color,
+                    stopSequence: circ.sequence,
+                    currentStopSequence: vehicle.currentStopSequence
+                });
             });
         });
 
-        return arrivals.sort((a, b) => a.dueInMinutes - b.dueInMinutes);
+        result.forEach(({ arrivals, passed }) => {
+            arrivals.sort((a, b) => a.dueInMinutes - b.dueInMinutes);
+            passed.sort((a, b) => b.passedAt - a.passedAt);
+        });
+        return result;
     }
 };
 

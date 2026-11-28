@@ -4,28 +4,46 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Acompanhamento de autocarros MAVE em tempo real na região do Vale do Ave">
-    <meta name="theme-color" content="#0d6efd">
+    <meta name="theme-color" content="#0b5b75">
     <title>MAVE Bus Tracking - Vale do Ave</title>
+
+    <!-- Follow the phone's light/dark setting (Bootstrap reads data-bs-theme) -->
+    <script>
+        (function () {
+            var mq = window.matchMedia('(prefers-color-scheme: dark)');
+            var apply = function () { document.documentElement.setAttribute('data-bs-theme', mq.matches ? 'dark' : 'light'); };
+            apply();
+            if (mq.addEventListener) mq.addEventListener('change', apply);
+        })();
+    </script>
+
+    <!-- Atkinson Hyperlegible Next: built for quick, low-vision reading -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&display=swap" rel="stylesheet">
 
     <!-- Installable app (PWA) -->
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="icons/icon.svg">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <!-- Opened from the home screen: full screen, no browser bars (iOS + Android) -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="MAVE">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=5">
+    <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
     <div class="container py-4">
         <!-- Header -->
-        <header class="mb-4">
-            <h1 class="text-center">
-                <span class="bus-icon">🚌</span> MAVE Bus Tracking
-            </h1>
-            <p class="text-center text-muted">Horários em tempo real - Vale do Ave</p>
+        <header class="app-header mb-3">
+            <h1>MAVE Bus Tracking</h1>
+            <p>Horários em tempo real no Vale do Ave</p>
         </header>
 
         <!-- Connection Error Alert (hidden by default) -->
@@ -41,13 +59,25 @@
         <!-- Armed arrival alerts, shown on every view (filled by Alerts) -->
         <div id="alertsBar" class="mb-3" style="display: none;"></div>
 
+        <!-- "Install the app" offer on phones, hidden once installed (filled by Install) -->
+        <div id="installBanner" class="mb-3" style="display: none;"></div>
+
         <!-- Main tabs -->
         <ul class="nav nav-pills nav-fill mb-3 main-tabs" id="mainTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link active" data-tab="stops" role="tab" aria-selected="true">🚏 Paragens</button>
+                <button type="button" class="nav-link active" data-tab="stops" role="tab" aria-selected="true"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="8" rx="1.5"/><path d="M12 11v10M9 21h6"/></svg><span class="tab-label">Paragens</span></button>
             </li>
             <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link" data-tab="nearby" role="tab" aria-selected="false">📍 Perto de mim</button>
+                <button type="button" class="nav-link" data-tab="nearby" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-11a6 6 0 0 1 12 0c0 5.6-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="tab-label">Perto</span></button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" data-tab="map" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="tab-label">Mapa</span></button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" data-tab="lines" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v3a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v1"/></svg><span class="tab-label">Linhas</span></button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" data-tab="settings" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tab-label">Definições</span></button>
             </li>
         </ul>
 
@@ -106,10 +136,90 @@
             <div class="nearby-footer d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
                 <small id="nearbyUpdated" class="text-muted"></small>
                 <div class="d-flex flex-wrap gap-2">
-                    <button id="pickOnMapBtn" type="button" class="btn btn-sm btn-outline-secondary">🗺️ Escolher no mapa</button>
-                    <button id="relocateBtn" type="button" class="btn btn-sm btn-outline-primary">📍 Atualizar localização</button>
+                    <button id="pickOnMapBtn" type="button" class="btn btn-sm btn-outline-secondary">Escolher no mapa</button>
+                    <button id="relocateBtn" type="button" class="btn btn-sm btn-outline-primary">Atualizar localização</button>
                 </div>
             </div>
+        </div>
+
+        <!-- Live map of every bus (filled by LiveMap) -->
+        <div id="liveMapView" style="display: none;">
+            <div class="nearby-panel mb-2">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <small id="liveMapStatus" class="text-muted">A carregar mapa...</small>
+                    <button id="liveMapRefresh" type="button" class="btn btn-sm btn-outline-primary text-nowrap" aria-label="Atualizar agora">↻ Atualizar</button>
+                </div>
+            </div>
+            <div id="liveMapFollow" class="mb-2" style="display: none;"></div>
+            <div id="liveMapViews" class="map-views mb-2" role="group" aria-label="Vistas guardadas" style="display: none;"></div>
+            <div id="liveMapChips" class="line-chips mb-2" role="group" aria-label="Filtrar linhas no mapa"></div>
+            <div id="liveMap" class="live-map mb-3"></div>
+        </div>
+
+        <!-- Lines list (filled by Lines) -->
+        <div id="linesView" style="display: none;">
+            <input type="text" id="linesSearch" class="form-control mb-3" placeholder="Procurar linha (número ou destino)...">
+            <div id="linesList"></div>
+        </div>
+
+        <!-- Settings (filled by Settings) -->
+        <div id="settingsView" style="display: none;">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h6 class="settings-title">Alertas</h6>
+                    <label for="settingsSound" class="form-label small mb-1">Som do alerta</label>
+                    <div class="d-flex gap-2 mb-3">
+                        <select id="settingsSound" class="form-select form-select-sm"></select>
+                        <button type="button" id="settingsSoundPreview" class="btn btn-sm btn-outline-secondary text-nowrap">▶ Ouvir</button>
+                    </div>
+                    <label for="settingsMinutes" class="form-label small mb-1">Avisar por defeito</label>
+                    <select id="settingsMinutes" class="form-select form-select-sm"></select>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h6 class="settings-title">Perto de mim</h6>
+                    <label for="settingsRadius" class="form-label small mb-1">Raio de alcance</label>
+                    <select id="settingsRadius" class="form-select form-select-sm"></select>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h6 class="settings-title">Favoritos</h6>
+                    <p class="small text-muted">Guardados só neste dispositivo. Dê-lhes um nome e escolha as linhas a mostrar (ex.: "Casa – linha 105").</p>
+                    <div id="settingsFavorites"></div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h6 class="settings-title">Vistas do mapa</h6>
+                    <p class="small text-muted">Grupos de linhas guardados no separador Mapa (escolha as linhas e toque em "Guardar vista").</p>
+                    <div id="settingsMapViews"></div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h6 class="settings-title">Instalar app</h6>
+                    <div id="settingsInstall"></div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h6 class="settings-title">Dados da aplicação</h6>
+                    <p class="small text-muted">Apaga favoritos, alertas e preferências guardados neste dispositivo.</p>
+                    <button type="button" id="settingsClearAll" class="btn btn-sm btn-outline-danger">Limpar todos os dados</button>
+                </div>
+            </div>
+
+            <p class="small text-muted text-center mb-0">
+                Dados em tempo real da MAVE (API não oficial da Eleven Systems).<br>
+                <a href="https://github.com/PedroMaia/quick-mobinoave" target="_blank" rel="noopener">Código no GitHub</a>
+            </p>
         </div>
 
         <!-- Stop Detail View (hidden initially) -->
@@ -158,18 +268,51 @@
         </div>
     </div>
 
+    <!-- Favorite name and lines dialog -->
+    <div class="modal fade" id="favoriteModal" tabindex="-1" aria-labelledby="favoriteModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="favoriteModalTitle">Editar favorito</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2 small text-muted">Paragem: <strong id="favoriteModalStop"></strong></p>
+                    <label for="favoriteName" class="form-label small mb-1">Nome</label>
+                    <input type="text" id="favoriteName" class="form-control mb-3" maxlength="40">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small">Linhas a mostrar</span>
+                        <div class="form-check form-switch small mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="favoriteAllLines">
+                            <label class="form-check-label" for="favoriteAllLines">Todas</label>
+                        </div>
+                    </div>
+                    <div id="favoriteLines" class="d-flex flex-wrap gap-2" role="group" aria-label="Linhas a mostrar"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" id="favoriteSaveBtn" class="btn btn-primary">Guardar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Bootstrap 5 JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
     <!-- App Scripts -->
     <!-- Bump ?v= whenever a JS/CSS file changes so GitHub Pages visitors don't get stale cached files -->
-    <script src="js/api.js?v=3"></script>
-    <script src="js/storage.js?v=3"></script>
+    <script src="js/api.js?v=5"></script>
+    <script src="js/storage.js?v=7"></script>
     <script src="js/geo.js?v=7"></script>
-    <script src="js/nearby.js?v=6"></script>
-    <script src="js/stopmap.js?v=1"></script>
-    <script src="js/busmap.js?v=2"></script>
+    <script src="js/nearby.js?v=7"></script>
+    <script src="js/stopmap.js?v=2"></script>
+    <script src="js/busmap.js?v=3"></script>
     <script src="js/alerts.js?v=2"></script>
-    <script src="js/app.js?v=4"></script>
+    <script src="js/livemap.js?v=2"></script>
+    <script src="js/lines.js?v=1"></script>
+    <script src="js/settings.js?v=3"></script>
+    <script src="js/install.js?v=1"></script>
+    <script src="js/app.js?v=10"></script>
 </body>
 </html>

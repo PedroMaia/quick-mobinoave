@@ -77,7 +77,10 @@ const BusMap = {
      */
     refresh(routes) {
         if (!this.map || !this.route) return;
-        const route = routes.find(r => r.id === this.route.id);
+        // key = side of the road + line (stop page cards); fall back to the line ID
+        const route = this.route.key
+            ? routes.find(r => r.key === this.route.key)
+            : routes.find(r => r.id === this.route.id);
         if (route) this.update(route.liveData || [], false);
     },
 
