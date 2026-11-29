@@ -13,13 +13,16 @@ const Storage = {
     MAX_ALERTS: 10,
     MAP_VIEWS_KEY: 'mave_map_views', // Saved line sets for the Mapa tab
     MAX_MAP_VIEWS: 10,
+    PINNED_LINES_KEY: 'mave_pinned_lines', // Lines pinned to "Acesso rápido"
+    MAX_PINNED_LINES: 10,
     // Every localStorage key the app uses (for "Limpar todos os dados")
-    APP_KEYS: ['mave_favorites', 'mave_alerts', 'mave_alert_minutes', 'mave_alert_sound', 'mave_nearby_radius', 'mave_nearby_manual', 'mave_install_dismissed', 'mave_map_views', 'mave_timetable_route'],
+    APP_KEYS: ['mave_favorites', 'mave_alerts', 'mave_alert_minutes', 'mave_alert_sound', 'mave_nearby_radius', 'mave_nearby_manual', 'mave_install_dismissed', 'mave_map_views', 'mave_timetable_route', 'mave_pinned_lines'],
 
     /**
      * Get favorite stops
-     * @returns {Array} - [{ id, name, nameShort, label?, routeIds? }]
+     * @returns {Array} - [{ id, name, nameShort, label?, routeIds?, commute? }]
      *   label: custom name (defaults to name); routeIds: lines to show (empty/missing = all)
+     *   commute: 'out' (daily trip, morning) or 'back' (afternoon); at most one favorite each
      */
     getFavorites() {
         try {
@@ -76,7 +79,7 @@ const Storage = {
     /**
      * Change a favorite's custom name and line filter
      * @param {string} stopId - Stop ID
-     * @param {object} changes - { label?: string, routeIds?: Array<string> }
+     * @param {object} changes - { label?: string, routeIds?: Array<string>, commute?: 'out'|'back'|'' }
      */
     updateFavorite(stopId, changes) {
         const favorites = this.getFavorites();
@@ -94,8 +97,64 @@ const Storage = {
             if (routeIds.length > 0) favorite.routeIds = routeIds;
             else delete favorite.routeIds;
         }
+        if ('commute' in changes) {
+            const commute = changes.commute === 'out' || changes.commute === 'back' ? changes.commute : '';
+            if (commute) {
+                // Only one favorite per leg of the daily trip
+                favorites.forEach(f => { if (f.commute === commute) delete f.commute; });
+                favorite.commute = commute;
+            } else {
+                delete favorite.commute;
+            }
+        }
 
         this.saveFavorites(favorites);
+    },
+
+    /**
+     * Lines pinned to "Acesso rápido"
+     * @returns {Array<string>} - Route IDs
+     */
+    getPinnedLines() {
+        try {
+            const ids = JSON.parse(localStorage.getItem(this.PINNED_LINES_KEY));
+            return Array.isArray(ids) ? ids.map(String) : [];
+        } catch (error) {
+            return [];
+        }
+    },
+
+    isLinePinned(routeId) {
+        return this.getPinnedLines().includes(String(routeId));
+    },
+
+    /**
+     * Pin or unpin a line
+     * @param {string} routeId
+     * @returns {boolean} - New pinned state
+     */
+    toggleLinePin(routeId) {
+        const id = String(routeId);
+        const ids = this.getPinnedLines();
+        if (ids.includes(id)) {
+            this.savePinnedLines(ids.filter(x => x !== id));
+            return false;
+        }
+        if (ids.length >= this.MAX_PINNED_LINES) {
+            alert(`Limite de ${this.MAX_PINNED_LINES} linhas fixadas atingido.`);
+            return false;
+        }
+        ids.push(id);
+        return this.savePinnedLines(ids);
+    },
+
+    savePinnedLines(ids) {
+        try {
+            localStorage.setItem(this.PINNED_LINES_KEY, JSON.stringify(ids));
+            return true;
+        } catch (error) {
+            return false;
+        }
     },
 
     /**

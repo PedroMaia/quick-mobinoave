@@ -1,19 +1,24 @@
 /**
  * MAVE Bus Tracking - "Paragens" tab: map of every stop, floating search (stops, lines,
- * addresses, postal codes), line filter, favorite chips and a bottom card with the next arrivals
+ * addresses, postal codes), line filter, favorite stars and a bottom card with the next arrivals.
+ * The favorites section above the map is FavHome.
  */
 
 const StopsMap = {
     SHEET_REFRESH_MS: 20000,
     MAX_STOP_SUGGESTIONS: 8,
     STOP_COLOR: '#198754',
-    FAVORITE_COLOR: '#f5b301',
 
     initialized: false,
     visible: false,
     map: null,
     markersLayer: null,
-    markers: new Map(),   // stopId -> circle marker
+    markers: new Map(),   // stopId -> circle marker (favorites are stars in favLayer instead)
+    favLayer: null,       // ★ markers of the favorite stops, above the dots
+    drawnFavKey: '',      // Favorite IDs the markers were drawn with
+    addMode: false,       // Search picks a stop/line to add to favorites
+    initialFocusDone: false, // First view: favorites' area, else the GPS position
+    userMoved: false,     // Map dragged by hand: a late GPS fix doesn't move it
     shown: [],            // Stop groups currently drawn (after the line filter)
     fittedRouteId: null,  // Line the map was last zoomed to
     highlight: null,      // Ring around the stop of the open card
@@ -38,6 +43,7 @@ const StopsMap = {
         else if (this.map) this.map.invalidateSize();
 
         this.refreshFavorites(); // A favorite may have changed on the stop page
+        FavHome.show();
         if (this.sheetStop) {
             this.loadSheet();
             this.startSheetTimer();
@@ -50,8 +56,10 @@ const StopsMap = {
     hide() {
         this.visible = false;
         this.stopSheetTimer();
+        this.stopAddMode();
         this.closeSuggest();
         this.toggleFilterPanel(false);
+        FavHome.hide();
     },
 
     init() {
@@ -64,7 +72,7 @@ const StopsMap = {
         });
         input.addEventListener('focus', () => {
             this.toggleFilterPanel(false);
-            if (input.value.trim()) this.renderSuggest(input.value);
+            if (input.value.trim() || this.addMode) this.renderSuggest(input.value);
         });
         document.getElementById('stopsSearchForm').addEventListener('submit', (e) => {
             e.preventDefault();
@@ -72,6 +80,7 @@ const StopsMap = {
         });
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                this.stopAddMode();
                 this.closeSuggest();
                 input.blur();
             }
@@ -92,15 +101,7 @@ const StopsMap = {
         });
 
         document.getElementById('stopsChips').addEventListener('click', (e) => {
-            if (e.target.closest('[data-chip-clear-line]')) {
-                App.setRouteFilter(null);
-                return;
-            }
-            const fav = e.target.closest('[data-chip-fav]');
-            if (!fav) return;
-            const favorite = Storage.getFavorite(fav.getAttribute('data-chip-fav'));
-            const stop = favorite && App.groupByStopId.get(favorite.id);
-            if (stop) this.openSheet(stop, { routeIds: favorite.routeIds, fly: true });
+            if (e.target.closest('[data-chip-clear-line]')) App.setRouteFilter(null);
         });
 
         document.getElementById('stopsLocateBtn').addEventListener('click', () => this.locate());
@@ -149,14 +150,17 @@ const StopsMap = {
         }).addTo(this.map);
 
         this.markersLayer = L.layerGroup().addTo(this.map);
+        this.favLayer = L.layerGroup().addTo(this.map); // L.marker: marker pane, above the canvas dots
 
         // Dots grow as you zoom in: the overview stays readable
         this.map.on('zoomend', () => {
             const radius = this.markerRadius();
             this.markers.forEach(marker => marker.setRadius(radius));
         });
+        this.map.on('dragstart', () => { this.userMoved = true; });
         // Tap on an empty spot: close whatever floats over the map
         this.map.on('click', () => {
+            this.stopAddMode();
             this.closeSuggest();
             this.toggleFilterPanel(false);
             if (this.sheetStop) this.closeSheet();
@@ -175,15 +179,31 @@ const StopsMap = {
         return 7;
     },
 
-    markerStyle(isFavorite) {
+    markerStyle() {
         return {
             radius: this.markerRadius(),
             color: '#fff',
             weight: 2,
-            fillColor: isFavorite ? this.FAVORITE_COLOR : this.STOP_COLOR,
+            fillColor: this.STOP_COLOR,
             fillOpacity: 1,
             bubblingMouseEvents: false // A tap on a stop never reaches the map click
         };
+    },
+
+    /**
+     * Yellow ★ pin of a favorite stop (bigger than the dots)
+     */
+    favoriteIcon() {
+        return L.divIcon({
+            className: 'stops-fav-marker',
+            html: '<span aria-hidden="true">★</span>',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+        });
+    },
+
+    favoriteKey() {
+        return Storage.getFavorites().map(f => f.id).sort().join('|');
     },
 
     /**
@@ -194,15 +214,29 @@ const StopsMap = {
         this.shown = stops || [];
         this.renderChips();
         this.renderFilterPanel();
+        FavHome.update(); // Stops (and their names) may only now be loaded
         if (!this.map) return; // initMap draws them once the map exists
 
         const favoriteIds = new Set(Storage.getFavorites().map(s => s.id));
+        this.drawnFavKey = this.favoriteKey();
         this.markersLayer.clearLayers();
+        this.favLayer.clearLayers();
         this.markers = new Map();
 
         this.shown.forEach(stop => {
             if (!stop.position) return;
-            const marker = L.circleMarker([stop.position.lat, stop.position.lon], this.markerStyle(favoriteIds.has(stop.id)))
+            const latLng = [stop.position.lat, stop.position.lon];
+            if (favoriteIds.has(stop.id)) {
+                L.marker(latLng, { icon: this.favoriteIcon(), keyboard: false, bubblingMouseEvents: false })
+                    .bindTooltip(App.escapeHTML(stop.name), { direction: 'top', offset: [0, -14] })
+                    .on('click', () => {
+                        const fav = Storage.getFavorite(stop.id);
+                        this.openSheet(stop, { routeIds: fav && fav.routeIds });
+                    })
+                    .addTo(this.favLayer);
+                return;
+            }
+            const marker = L.circleMarker(latLng, this.markerStyle())
                 .bindTooltip(App.escapeHTML(stop.name), { direction: 'top', offset: [0, -6] })
                 .on('click', () => this.openSheet(stop))
                 .addTo(this.markersLayer);
@@ -216,18 +250,47 @@ const StopsMap = {
             this.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
         }
         this.fittedRouteId = routeId || null;
+        this.initialFocus();
     },
 
     /**
-     * Favorites changed: recolor the markers and redraw the chips
+     * Once, when both the map and the stops are ready: frame the favorite stops,
+     * or (no favorites) fly to the GPS position
+     */
+    initialFocus() {
+        if (this.initialFocusDone || !this.map || App.stopGroups.length === 0) return;
+        this.initialFocusDone = true;
+        if (App.selectedRouteId || this.sheetStop) return; // Line fit or an open card already set the view
+
+        const points = Storage.getFavorites()
+            .map(fav => App.groupByStopId.get(fav.id))
+            .filter(group => group && group.position)
+            .map(group => [group.position.lat, group.position.lon]);
+
+        if (points.length === 1) {
+            this.map.setView(points[0], 16);
+        } else if (points.length > 1) {
+            this.map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 16 });
+        } else {
+            this.locate({ silent: true });
+        }
+    },
+
+    /**
+     * Favorites changed: swap dots and stars, redraw the favorites section
      */
     refreshFavorites() {
-        const favoriteIds = new Set(Storage.getFavorites().map(s => s.id));
-        this.markers.forEach((marker, stopId) => {
-            marker.setStyle({ fillColor: favoriteIds.has(stopId) ? this.FAVORITE_COLOR : this.STOP_COLOR });
-        });
-        this.renderChips();
+        if (this.map && this.favoriteKey() !== this.drawnFavKey) this.render(this.shown);
         if (this.sheetStop) this.renderFavButton();
+        FavHome.render();
+    },
+
+    /**
+     * Scroll the page so the whole map is in view (from the favorites cards above it)
+     */
+    scrollToMap() {
+        const screen = document.getElementById('stopsScreen');
+        if (screen) screen.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
 
     // ---------- Search ----------
@@ -242,8 +305,18 @@ const StopsMap = {
      */
     renderSuggest(query) {
         const term = this.normalize(query);
+        const modeHTML = this.addMode ? `
+            <div class="stops-suggest-mode">
+                <span><span class="stops-suggest-star" aria-hidden="true">★</span> A adicionar favorita</span>
+                <button type="button" class="btn btn-sm btn-link" data-suggest-cancel>Cancelar</button>
+            </div>
+        ` : '';
         if (!term) {
-            this.closeSuggest();
+            if (this.addMode) {
+                this.openSuggest(`${modeHTML}<p class="stops-suggest-empty">Escreva o nome de uma paragem ou o número de uma linha.</p>`);
+            } else {
+                this.closeSuggest();
+            }
             return;
         }
 
@@ -258,12 +331,16 @@ const StopsMap = {
             .sort((a, b) => (favoriteIds.has(b.id) ? 1 : 0) - (favoriteIds.has(a.id) ? 1 : 0))
             .slice(0, this.MAX_STOP_SUGGESTIONS);
 
-        const linesHTML = lines.map(route => `
-            <button type="button" class="stops-suggest-row" data-suggest-line="${App.escapeHTML(String(route.id))}">
-                <span class="line-sign" style="background-color: #${App.escapeHTML(route.color || '6c757d')}">${App.escapeHTML(route.nameShort)}</span>
-                <span class="stops-suggest-text">${App.escapeHTML(route.name)}</span>
-            </button>
-        `).join('');
+        const linesHTML = lines.map(route => {
+            const pinned = Storage.isLinePinned(route.id);
+            return `
+                <button type="button" class="stops-suggest-row" data-suggest-line="${App.escapeHTML(String(route.id))}">
+                    <span class="line-sign" style="background-color: #${App.escapeHTML(route.color || '6c757d')}">${App.escapeHTML(route.nameShort)}</span>
+                    <span class="stops-suggest-text">${App.escapeHTML(route.name)}</span>
+                    ${this.addMode ? `<span class="stops-suggest-pin ${pinned ? 'on' : ''}" aria-label="${pinned ? 'Fixada' : 'Fixar'}">${pinned ? '★' : '☆'}</span>` : ''}
+                </button>
+            `;
+        }).join('');
 
         const stopsHTML = stops.map(stop => `
             <button type="button" class="stops-suggest-row" data-suggest-stop="${App.escapeHTML(String(stop.id))}">
@@ -275,7 +352,7 @@ const StopsMap = {
             </button>
         `).join('');
 
-        const addressHTML = term.length >= 3 ? `
+        const addressHTML = term.length >= 3 && !this.addMode ? `
             <button type="button" class="stops-suggest-row stops-suggest-address" data-suggest-address>
                 <span class="stops-suggest-icon" aria-hidden="true">🔎</span>
                 <span class="stops-suggest-text">Procurar morada ou código postal «${App.escapeHTML(query.trim())}»</span>
@@ -284,6 +361,7 @@ const StopsMap = {
 
         const empty = !linesHTML && !stopsHTML;
         this.openSuggest(`
+            ${modeHTML}
             ${linesHTML ? `<p class="stops-suggest-head">Linhas</p>${linesHTML}` : ''}
             ${stopsHTML ? `<p class="stops-suggest-head">Paragens</p>${stopsHTML}` : ''}
             ${empty ? '<p class="stops-suggest-empty">Nenhuma paragem com esse nome.</p>' : ''}
@@ -301,10 +379,11 @@ const StopsMap = {
 
         const line = App.routes.find(r => this.normalize(r.nameShort) === term);
         if (line) {
-            this.pickLine(String(line.id));
+            if (this.addMode) this.addPick({ routeId: String(line.id) });
+            else this.pickLine(String(line.id));
             return;
         }
-        this.searchAddress(query.trim());
+        if (!this.addMode) this.searchAddress(query.trim());
     },
 
     async searchAddress(query) {
@@ -329,15 +408,26 @@ const StopsMap = {
     },
 
     onSuggestClick(e) {
+        if (e.target.closest('[data-suggest-cancel]')) {
+            this.stopAddMode();
+            this.clearSearch();
+            return;
+        }
+
         const line = e.target.closest('[data-suggest-line]');
         if (line) {
-            this.pickLine(line.getAttribute('data-suggest-line'));
+            if (this.addMode) this.addPick({ routeId: line.getAttribute('data-suggest-line') });
+            else this.pickLine(line.getAttribute('data-suggest-line'));
             return;
         }
 
         const stopRow = e.target.closest('[data-suggest-stop]');
         if (stopRow) {
             const stop = App.groupByStopId.get(stopRow.getAttribute('data-suggest-stop'));
+            if (this.addMode) {
+                if (stop) this.addPick({ stop });
+                return;
+            }
             this.clearSearch();
             if (stop) this.openSheet(stop, { fly: true });
             return;
@@ -418,6 +508,64 @@ const StopsMap = {
         this.closeSuggest();
     },
 
+    // ---------- "Add a favorite" mode (from the favorites section) ----------
+
+    SEARCH_PLACEHOLDER: 'Paragem, linha, morada ou código postal',
+    ADD_PLACEHOLDER: 'Escolha uma paragem ou linha para fixar',
+
+    /**
+     * Open the search to pick a stop or a line for "Acesso rápido"
+     */
+    startAddMode() {
+        const input = document.getElementById('stopsSearch');
+        if (!input) return;
+        this.addMode = true;
+        this.toggleFilterPanel(false);
+        if (this.sheetStop) this.closeSheet();
+        input.placeholder = this.ADD_PLACEHOLDER;
+        input.value = '';
+        input.focus({ preventScroll: true }); // Inside the tap, so phones open the keyboard
+        this.scrollToMap();
+        this.renderSuggest('');
+    },
+
+    stopAddMode() {
+        if (!this.addMode) return;
+        this.addMode = false;
+        const input = document.getElementById('stopsSearch');
+        input.placeholder = this.SEARCH_PLACEHOLDER;
+        if (input.value.trim()) this.renderSuggest(input.value);
+        else this.closeSuggest();
+    },
+
+    /**
+     * A stop or line was picked in add mode
+     * @param {object} pick - { stop } or { routeId }
+     */
+    addPick(pick) {
+        let message;
+        if (pick.stop) {
+            if (Storage.isFavorite(pick.stop.id)) {
+                message = 'Esta paragem já está nas favoritas.';
+            } else {
+                message = Storage.toggleFavorite(pick.stop) ? `★ ${pick.stop.name} adicionada às favoritas.` : null;
+            }
+        } else {
+            const route = App.routes.find(r => String(r.id) === String(pick.routeId));
+            const name = route ? `Linha ${route.nameShort}` : 'Linha';
+            if (Storage.isLinePinned(pick.routeId)) {
+                message = `${name} já está fixada.`;
+            } else {
+                message = Storage.toggleLinePin(pick.routeId) ? `★ ${name} fixada no acesso rápido.` : null;
+            }
+        }
+
+        this.stopAddMode();
+        this.clearSearch();
+        this.refreshFavorites();
+        if (message) this.showToast(`<span class="stops-toast-text">${App.escapeHTML(message)}</span>`, 3000);
+    },
+
     // ---------- Line filter + chips ----------
 
     toggleFilterPanel(open) {
@@ -459,29 +607,21 @@ const StopsMap = {
     },
 
     /**
-     * Chips under the search: active line (✕ clears it) and ★ favorites
+     * Chip under the search while a line filter is on (✕ clears it). Favorites live above the map (FavHome).
      */
     renderChips() {
         const container = document.getElementById('stopsChips');
         if (!container) return;
 
         const route = App.selectedRouteId && App.routes.find(r => String(r.id) === String(App.selectedRouteId));
-        const lineHTML = route ? `
+        container.innerHTML = route ? `
             <button type="button" class="stops-chip stops-chip-line" data-chip-clear-line aria-label="Remover filtro da linha ${App.escapeHTML(route.nameShort)}">
                 <span class="line-sign" style="background-color: #${App.escapeHTML(route.color || '6c757d')}">${App.escapeHTML(route.nameShort)}</span>
                 <span>${this.shown.length} paragens</span>
                 <span aria-hidden="true">✕</span>
             </button>
         ` : '';
-
-        const favHTML = Storage.getFavorites().map(fav => `
-            <button type="button" class="stops-chip" data-chip-fav="${App.escapeHTML(String(fav.id))}">
-                <span class="stops-chip-star" aria-hidden="true">★</span>${App.escapeHTML(Storage.favoriteLabel(fav))}
-            </button>
-        `).join('');
-
-        container.innerHTML = lineHTML + favHTML;
-        container.hidden = !lineHTML && !favHTML;
+        container.hidden = !route;
     },
 
     // ---------- Status / toast ----------
@@ -522,7 +662,11 @@ const StopsMap = {
 
     // ---------- My location ----------
 
-    async locate() {
+    /**
+     * Show "you are here" and fly to it
+     * @param {object} options - { silent: automatic first view — no error message, and no move once the user dragged the map }
+     */
+    async locate(options = {}) {
         const btn = document.getElementById('stopsLocateBtn');
         if (btn.disabled) return;
         btn.disabled = true;
@@ -545,9 +689,12 @@ const StopsMap = {
             } else {
                 this.userMarker.setLatLng(latLng);
             }
-            this.map.flyTo(latLng, Math.max(this.map.getZoom(), 16));
+            if (!(options.silent && (this.userMoved || this.sheetStop))) {
+                this.map.flyTo(latLng, Math.max(this.map.getZoom(), 16));
+            }
         } catch (error) {
             console.error('Error getting location:', error);
+            if (options.silent) return; // Stays on the region view
             this.showToast(`<span class="stops-toast-text">${App.escapeHTML(error.message)}</span>`, 12000);
         } finally {
             btn.disabled = false;
@@ -589,9 +736,7 @@ const StopsMap = {
             </div>
             <p class="sheet-disclaimer">ⓘ Os horários são fornecidos pela MAVE e podem ser imprecisos.</p>
             <div class="sheet-actions">
-                <a class="btn btn-primary" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking"
-                   target="_blank" rel="noopener">➤ Navegar</a>
-                <button type="button" class="btn btn-outline-primary" data-sheet="details">ⓘ Detalhes</button>
+                <button type="button" class="btn btn-primary" data-sheet="details">ⓘ Detalhes</button>
             </div>
         `;
         sheet.hidden = false;

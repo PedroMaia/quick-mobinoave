@@ -66,6 +66,13 @@ const Settings = {
                 return;
             }
 
+            const pinId = btn.getAttribute('data-pin-id');
+            if (pinId) {
+                Storage.toggleLinePin(pinId);
+                this.renderFavorites();
+                return;
+            }
+
             const stopId = btn.getAttribute('data-fav-id');
             if (!stopId) return;
             const action = btn.getAttribute('data-fav-action');
@@ -143,12 +150,38 @@ const Settings = {
         `;
     },
 
+    /**
+     * Lines pinned to "Acesso rápido" (Paragens tab)
+     * @returns {string} - HTML
+     */
+    pinnedLinesHTML() {
+        const ids = Storage.getPinnedLines();
+        if (ids.length === 0) return '';
+
+        return `
+            <p class="small fw-semibold mt-3 mb-1">Linhas fixadas</p>
+            <ul class="list-group">
+                ${ids.map(id => {
+                    const route = App.routes.find(r => String(r.id) === id);
+                    const safeId = App.escapeHTML(id);
+                    return `
+                        <li class="list-group-item d-flex align-items-center gap-2 settings-fav">
+                            ${route ? `<span class="badge" style="background-color: #${App.escapeHTML(route.color || '6c757d')}">${App.escapeHTML(route.nameShort)}</span>` : ''}
+                            <div class="flex-grow-1 min-w-0 text-truncate">${App.escapeHTML(route ? route.name : `Linha ${id}`)}</div>
+                            <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" data-pin-id="${safeId}" aria-label="Remover linha fixada">✕</button>
+                        </li>
+                    `;
+                }).join('')}
+            </ul>
+        `;
+    },
+
     renderFavorites() {
         const container = document.getElementById('settingsFavorites');
         const favorites = Storage.getFavorites();
 
         if (favorites.length === 0) {
-            container.innerHTML = '<p class="small text-muted mb-0">Ainda não tem favoritos. Toque em ☆ na página de uma paragem.</p>';
+            container.innerHTML = `<p class="small text-muted mb-0">Ainda não tem favoritos. Toque em ☆ na página de uma paragem.</p>${this.pinnedLinesHTML()}`;
             return;
         }
 
@@ -162,7 +195,7 @@ const Settings = {
                             <div class="flex-grow-1 min-w-0">
                                 <div class="fw-semibold text-truncate">${App.escapeHTML(label)}</div>
                                 <small class="text-muted">
-                                    ${label !== fav.name ? `${App.escapeHTML(fav.name)} · ` : ''}${App.favoriteLinesText(fav)}
+                                    ${label !== fav.name ? `${App.escapeHTML(fav.name)} · ` : ''}${App.favoriteLinesText(fav)}${fav.commute ? ` · Percurso diário (${fav.commute === 'out' ? 'ida' : 'volta'})` : ''}
                                 </small>
                             </div>
                             <div class="btn-group btn-group-sm flex-shrink-0">
@@ -175,6 +208,7 @@ const Settings = {
                     `;
                 }).join('')}
             </ul>
+            ${this.pinnedLinesHTML()}
         `;
     },
 

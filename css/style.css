@@ -585,9 +585,306 @@ body {
     height: 200px;
 }
 
+/* ---------- Paragens: favorites above the map (FavHome) ---------- */
+.fav-home {
+    margin-bottom: 0.9rem;
+}
+
+.fav-home:empty {
+    display: none;
+}
+
+.fav-block-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0.25rem 0.1rem 0.45rem;
+}
+
+.fav-block-title {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-soft);
+}
+
+.fav-leg {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ave);
+    background-color: var(--ave-tint);
+    border-radius: var(--r-sign);
+    padding: 0.1rem 0.4rem;
+}
+
+.fav-link {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    padding: 0.2rem 0.1rem;
+    color: var(--ave);
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.fav-commute,
+.fav-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    width: 100%;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-box);
+    background-color: var(--surface);
+    color: var(--ink);
+    text-align: left;
+}
+
+.fav-commute {
+    margin-bottom: 0.9rem;
+    border-left: 4px solid var(--signal);
+}
+
+.fav-commute:hover,
+.fav-card:hover {
+    border-color: var(--ave);
+}
+
+.fav-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.fav-star {
+    flex-shrink: 0;
+    color: #d99a00;
+}
+
+.fav-card-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fav-chev {
+    flex-shrink: 0;
+    margin-left: auto;
+    color: var(--ink-soft);
+    font-size: 1.3rem;
+    line-height: 1;
+}
+
+.fav-card-lines,
+.fav-card-times {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.4rem;
+}
+
+.fav-sign {
+    min-width: 2.1rem;
+    padding: 0.2rem 0.35rem;
+    font-size: 0.8rem;
+}
+
+.fav-sign-xs {
+    min-width: 1.7rem;
+    padding: 0.12rem 0.3rem;
+    font-size: 0.7rem;
+    opacity: 0.85;
+}
+
+.fav-dep {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.fav-time {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.fav-time.live {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--live);
+}
+
+.fav-sep {
+    color: var(--ink-soft);
+}
+
+.fav-muted {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 0.85rem;
+}
+
+.fav-card-ends {
+    font-size: 0.85rem;
+    line-height: 1.25;
+    color: var(--ink-soft);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.fav-commute-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.fav-commute-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.fav-dest {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.9rem;
+}
+
+.fav-times {
+    flex-shrink: 0;
+    display: inline-flex;
+    gap: 0.6rem;
+}
+
+/* Quick access: stop cards take a full row on phones, lines go in pairs */
+.fav-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.fav-card-stop {
+    grid-column: span 2;
+}
+
+@media (min-width: 768px) {
+    .fav-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .fav-card-stop {
+        grid-column: auto;
+    }
+}
+
+.fav-card-add {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed var(--rule);
+    background-color: transparent;
+    color: var(--ave);
+    font-weight: 600;
+    min-height: 3.25rem;
+}
+
+.fav-card-missing {
+    justify-content: space-between;
+}
+
+/* No favorites yet */
+.fav-card-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 4.5rem;
+    padding: 0.9rem 1rem;
+    border: 2px dashed var(--rule);
+    border-radius: var(--r-box);
+    background-color: transparent;
+    color: var(--ave);
+    font-weight: 600;
+    font-size: 1rem;
+}
+
+.fav-card-empty:hover,
+.fav-card-add:hover {
+    border-color: var(--ave);
+    background-color: var(--ave-tint);
+}
+
+.fav-plus {
+    font-size: 1.3rem;
+    line-height: 1;
+}
+
+/* ★ pin of a favorite stop on the Paragens map */
+.stops-fav-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background-color: #f5b301;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    color: #fff;
+    font-size: 16px;
+    line-height: 1;
+    text-shadow: 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+/* "Add a favorite" mode in the search */
+.stops-suggest-mode {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0.1rem 0.2rem 0.2rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: var(--r-ctl);
+    background-color: #fff6d6;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.stops-suggest-star,
+.stops-suggest-pin.on {
+    color: #d99a00;
+}
+
+.stops-suggest-pin {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 1.15rem;
+    color: var(--ink-soft);
+}
+
+.line-pinned {
+    color: #d99a00;
+}
+
 /* ---------- Paragens: full map with floating search and stop card ---------- */
 .stops-screen {
     position: relative;
+    scroll-margin-top: 0.5rem;
     /* Header and page padding above, tab bar below */
     height: calc(100dvh - var(--tab-bar-height) - env(safe-area-inset-bottom, 0px) - 7.5rem);
     min-height: 420px;
@@ -798,10 +1095,6 @@ body {
     font-size: 0.9rem;
     box-shadow: 0 2px 8px rgba(21, 36, 44, 0.16);
     white-space: nowrap;
-}
-
-.stops-chip-star {
-    color: #d99a00;
 }
 
 .stops-chip-line .line-sign {
@@ -1055,7 +1348,7 @@ body {
 
 .sheet-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 0.6rem;
 }
 

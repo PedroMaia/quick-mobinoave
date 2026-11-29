@@ -34,6 +34,9 @@ const Lines = {
                     if (route) RouteMap.open(route);
                 } else if (kind === 'stops') {
                     App.showRouteStops(routeId);
+                } else if (kind === 'pin') {
+                    Storage.toggleLinePin(routeId);
+                    this.render();
                 } else {
                     App.showTab('map');
                     LiveMap.setLineFilter([routeId]);
@@ -70,6 +73,7 @@ const Lines = {
         }
 
         const counts = LiveMap.countsByRoute();
+        const pinnedIds = new Set(Storage.getPinnedLines());
 
         list.innerHTML = `
             <p class="small text-muted mb-2">${routes.length} ${routes.length === 1 ? 'linha' : 'linhas'}</p>
@@ -77,6 +81,7 @@ const Lines = {
                 ${routes.map(route => {
                     const id = String(route.id);
                     const expanded = id === this.expandedId;
+                    const pinned = pinnedIds.has(id);
                     const live = counts ? counts.get(id) || 0 : null;
                     const liveBadge = live === null ? '' : live > 0
                         ? `<span class="badge bg-success">${live} ${live === 1 ? 'autocarro' : 'autocarros'}</span>`
@@ -86,7 +91,7 @@ const Lines = {
                         <div class="list-group-item line-row ${expanded ? 'expanded' : ''}">
                             <button type="button" class="line-row-main" data-line-row="${App.escapeHTML(id)}" aria-expanded="${expanded}">
                                 <span class="badge line-badge" style="background-color: #${App.escapeHTML(route.color || '6c757d')}">${App.escapeHTML(route.nameShort)}</span>
-                                <span class="line-name">${App.escapeHTML(route.name)}</span>
+                                <span class="line-name">${pinned ? '<span class="line-pinned" aria-label="Fixada">★</span> ' : ''}${App.escapeHTML(route.name)}</span>
                                 ${liveBadge}
                             </button>
                             ${expanded ? `
@@ -95,6 +100,7 @@ const Lines = {
                                     <button type="button" class="btn btn-sm btn-outline-secondary" data-line-action="route" data-route-id="${App.escapeHTML(id)}">🧭 Percurso no mapa</button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" data-line-action="map" data-route-id="${App.escapeHTML(id)}">🗺️ Autocarros no mapa</button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary ${this.scheduleOpenId === id ? 'active' : ''}" data-line-action="schedule" data-route-id="${App.escapeHTML(id)}" aria-expanded="${this.scheduleOpenId === id}">🕒 Horário de hoje</button>
+                                    <button type="button" class="btn btn-sm ${pinned ? 'btn-warning' : 'btn-outline-secondary'}" data-line-action="pin" data-route-id="${App.escapeHTML(id)}" aria-pressed="${pinned}">${pinned ? '★ Fixada no acesso rápido' : '☆ Fixar no acesso rápido'}</button>
                                 </div>
                                 ${this.scheduleOpenId === id ? this.scheduleHTML(route) : ''}
                             ` : ''}

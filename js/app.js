@@ -299,6 +299,7 @@ const App = {
             this.routes = [];
         }
         StopsMap.renderFilterPanel();
+        FavHome.render(); // Pinned line cards need the line names
     },
 
     /**
@@ -445,6 +446,7 @@ const App = {
         const nameInput = document.getElementById('favoriteName');
         nameInput.value = Storage.favoriteLabel(fav);
         nameInput.placeholder = fav.name;
+        document.getElementById('favoriteCommute').value = fav.commute || '';
 
         const linesBox = document.getElementById('favoriteLines');
         const allBox = document.getElementById('favoriteAllLines');
@@ -518,6 +520,7 @@ const App = {
         const routeIds = checked.length === boxes.length ? [] : checked;
         Storage.updateFavorite(stopId, {
             label: document.getElementById('favoriteName').value,
+            commute: document.getElementById('favoriteCommute').value,
             ...(boxes.length > 0 ? { routeIds } : {})
         });
 
@@ -535,6 +538,7 @@ const App = {
         }
 
         if (onSave) onSave();
+        FavHome.render(); // Name, lines or daily trip may have changed
     },
 
     /**
