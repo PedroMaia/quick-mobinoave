@@ -13,6 +13,8 @@ const Nearby = {
 
     initialized: false,
     locating: false,
+    locateRun: 0,        // Bumped to discard a GPS fix still in flight (manual pick wins)
+    lastErrorCode: null, // Last GPS error (1 = permission denied): retried when permission changes
     picking: false,      // Waiting for a tap on the map
     pickHandler: null,   // Map click listener while picking
     position: null,      // { lat, lon, accuracy, manual? }
@@ -30,9 +32,6 @@ const Nearby = {
     accuracyCircle: null,
     userMarker: null,
     stopsLayer: null,
-    stopMarkers: new Map(), // stopId -> marker (stops in the radius)
-    selectedStopId: null,   // Stop tapped on the map: the list shows only it
-    SELECTED_RING: '#0b5b75',
 
     /**
      * Called every time the tab becomes visible
@@ -68,7 +67,6 @@ const Nearby = {
             // Debounce the heavier list/map re-render while dragging
             clearTimeout(this.renderTimer);
             this.renderTimer = setTimeout(() => {
-                this.selectedStopId = null;
                 this.fitMode = 'radius';
                 this.visibleCount = this.PAGE_SIZE;
                 this.render();
@@ -84,6 +82,17 @@ const Nearby = {
             this.pickOnMap();
         });
 
+        // Address search while picking by hand
+        document.getElementById('addressForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.searchAddress();
+        });
+        document.getElementById('addressResults').addEventListener('click', (e) => {
+            const row = e.target.closest('[data-lat]');
+            if (!row) return;
+            this.useAddress(parseFloat(row.dataset.lat), parseFloat(row.dataset.lon));
+        });
+
         // Delegated clicks: list rows and "show more"
         document.getElementById('nearbyList').addEventListener('click', (e) => {
             if (e.target.closest('#nearbyMoreBtn')) {
@@ -91,14 +100,37 @@ const Nearby = {
                 this.renderList(this.countInRadius());
                 return;
             }
-            if (e.target.closest('#nearbyShowAll')) {
-                this.selectMapStop(null);
-                return;
-            }
             this.handleStopClick(e);
         });
 
+        this.watchPermission();
         this.locate();
+    },
+
+    /**
+     * Retry by itself once location is allowed again (e.g. after unblocking it in Android settings)
+     */
+    async watchPermission() {
+        const retry = (state) => {
+            if (state !== 'granted' && state !== 'prompt') return;
+            if (this.locating || this.picking) return;
+            if (this.position && !this.position.manual) return; // Already on GPS
+            if (this.lastErrorCode !== 1) return;               // Only after a permission error
+            this.locate(true);
+        };
+
+        try {
+            const status = await navigator.permissions.query({ name: 'geolocation' });
+            status.onchange = () => retry(status.state);
+        } catch (error) {
+            // Permissions API unavailable: the button still works
+        }
+
+        // Some Android builds don't fire onchange after a trip to the settings
+        document.addEventListener('visibilitychange', async () => {
+            if (document.hidden || App.activeTab !== 'nearby') return;
+            retry(await Geo.permissionState());
+        });
     },
 
     /**
@@ -120,11 +152,11 @@ const Nearby = {
         if (this.locating) return;
         this.locating = true;
         this.cancelPicking();
+        const run = ++this.locateRun;
+        const stale = () => run !== this.locateRun; // A manual pick took over meanwhile
 
         const relocateBtn = document.getElementById('relocateBtn');
-        const pickOnMapBtn = document.getElementById('pickOnMapBtn');
         relocateBtn.disabled = true;
-        pickOnMapBtn.disabled = true;
 
         // Start loading the map library in parallel; the list doesn't wait for it
         const leaflet = Geo.loadLeaflet().catch(error => {
@@ -139,22 +171,28 @@ const Nearby = {
 
         try {
             let gpsError = null;
+            let position;
             try {
-                this.position = await Geo.getPosition(fresh);
+                position = await Geo.getPosition(fresh);
             } catch (geoError) {
+                if (stale()) return;
                 // GPS failed: fall back to the position picked on the map earlier
                 const saved = this.loadManualPosition();
                 if (!saved) throw geoError;
                 console.error('Location unavailable, using the position picked on the map:', geoError);
-                this.position = saved;
+                position = saved;
                 gpsError = geoError;
             }
+            if (stale()) return;
+            this.position = position;
+            this.lastErrorCode = gpsError ? gpsError.code : null;
 
             await this.ensureStops();
+            if (stale()) return;
 
             // Keep the real reason visible, so the user can fix the phone setting behind it
             this.setNotice(gpsError
-                ? `⚠️ A usar a posição escolhida no mapa. Motivo: ${gpsError.message}`
+                ? `⚠️ A usar a posição escolhida à mão. Motivo: ${gpsError.message}`
                 : '', 'warning');
             this.computeDistances();
             this.fitMode = 'nearest';
@@ -163,28 +201,57 @@ const Nearby = {
             this.renderUpdated();
 
             const L = await leaflet;
+            if (stale()) return;
             if (L) {
                 if (!this.map) this.initMap(L, [this.position.lat, this.position.lon], 16);
                 this.updateUserMarker();
                 this.renderMap();
             }
         } catch (error) {
+            if (stale()) return;
             console.error('Error locating nearby stops:', error);
+            this.lastErrorCode = error.code || null;
             document.getElementById('nearbyCount').textContent = '';
             this.setNotice('');
-            App.showError('nearbyList', `
-                <p>${App.escapeHTML(error.message)}</p>
-                <button class="btn btn-primary btn-sm mt-2" onclick="Nearby.locate()">
-                    Tentar novamente
-                </button>
-                <button class="btn btn-outline-primary btn-sm mt-2 ms-1" onclick="Nearby.pickOnMap()">
-                    🗺️ Escolher no mapa
-                </button>
-            `);
+            await this.showLocateError(error);
         } finally {
-            this.locating = false;
-            relocateBtn.disabled = false;
-            pickOnMapBtn.disabled = false;
+            if (!stale()) {
+                this.locating = false;
+                relocateBtn.disabled = false;
+            }
+        }
+    },
+
+    /**
+     * Error box with a way out: ask for permission again, or pick the position by hand
+     * @param {Error} error - From Geo (code 1 = permission denied)
+     */
+    async showLocateError(error) {
+        let message = error.message;
+        let retryLabel = 'Tentar novamente';
+
+        if (error.code === 1) {
+            retryLabel = '📍 Pedir permissão novamente';
+            // Only dismissed (not blocked): Android shows the prompt again on the next request
+            if (await Geo.permissionState() === 'prompt') {
+                message = 'A localização não foi autorizada. Toque em "Pedir permissão novamente" e escolha Permitir.';
+            }
+        }
+
+        App.showError('nearbyList', `
+            <p>${App.escapeHTML(message)}</p>
+            <button class="btn btn-primary btn-sm mt-2" onclick="Nearby.locate(true)">
+                ${retryLabel}
+            </button>
+            <button class="btn btn-outline-primary btn-sm mt-2 ms-1" onclick="Nearby.pickOnMap()">
+                🗺️ Escolher no mapa
+            </button>
+        `);
+
+        // Location unavailable or too slow (e.g. Mac with Wi-Fi off): open the address search right away.
+        // Deferred so locate() finishes first and the error box above stays.
+        if (error.code === 2 || error.code === 3) {
+            setTimeout(() => this.pickOnMap(), 0);
         }
     },
 
@@ -205,9 +272,14 @@ const Nearby = {
      * Let the user tap their position on the map (when GPS isn't available)
      */
     async pickOnMap() {
-        if (this.picking || this.locating) return;
+        if (this.picking) return;
+        if (this.abortLocate() && !this.position) {
+            document.getElementById('nearbyList').innerHTML =
+                '<p class="text-muted text-center">Escolha a sua posição no mapa.</p>';
+        }
         this.picking = true;
-        this.setNotice('👆 Toque no mapa onde está.', 'hint');
+        this.setNotice('👆 Toque no mapa onde está, ou escreva a morada.', 'hint');
+        this.showAddressForm(true);
 
         let L;
         try {
@@ -216,6 +288,7 @@ const Nearby = {
             console.error('Error opening the map to pick a position:', error);
             this.picking = false;
             this.setNotice('');
+            this.showAddressForm(false);
             App.showError('nearbyList', `<p>${App.escapeHTML(error.message)}</p>`);
             return;
         }
@@ -233,13 +306,25 @@ const Nearby = {
         const container = this.map.getContainer();
         container.classList.add('picking');
         this.map.invalidateSize();
-        container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('addressForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
         this.pickHandler = (e) => {
             this.cancelPicking();
             this.setManualPosition(e.latlng);
         };
         this.map.once('click', this.pickHandler);
+    },
+
+    /**
+     * Manual pick wins: drop a GPS fix still in flight
+     * @returns {boolean} - True if a locate was running
+     */
+    abortLocate() {
+        if (!this.locating) return false;
+        this.locateRun++;
+        this.locating = false;
+        document.getElementById('relocateBtn').disabled = false;
+        return true;
     },
 
     /**
@@ -254,6 +339,73 @@ const Nearby = {
         }
         this.pickHandler = null;
         this.setNotice('');
+        this.showAddressForm(false);
+    },
+
+    /**
+     * Show or hide the address search (cleared when hidden)
+     * @param {boolean} visible
+     */
+    showAddressForm(visible) {
+        const form = document.getElementById('addressForm');
+        form.hidden = !visible;
+        if (visible) {
+            document.getElementById('addressInput').focus({ preventScroll: true });
+        } else {
+            document.getElementById('addressInput').value = '';
+            document.getElementById('addressResults').innerHTML = '';
+        }
+    },
+
+    /**
+     * Look up the typed address and list the matches
+     */
+    async searchAddress() {
+        const query = document.getElementById('addressInput').value.trim();
+        const results = document.getElementById('addressResults');
+        if (query.length < 3) {
+            results.innerHTML = '<div class="list-group-item text-muted">Escreva pelo menos 3 letras.</div>';
+            return;
+        }
+
+        results.innerHTML = '<div class="list-group-item text-muted">A procurar...</div>';
+        try {
+            const matches = await Geo.searchAddress(query);
+            if (document.getElementById('addressForm').hidden) return; // Closed meanwhile
+            results.innerHTML = matches.length === 0
+                ? '<div class="list-group-item text-muted">Nenhuma morada encontrada.</div>'
+                : matches.map(m => `
+                    <button type="button" class="list-group-item list-group-item-action" data-lat="${m.lat}" data-lon="${m.lon}">
+                        ${App.escapeHTML(m.name)}
+                    </button>
+                `).join('');
+        } catch (error) {
+            results.innerHTML = `<div class="list-group-item text-danger">${App.escapeHTML(error.message)}</div>`;
+        }
+    },
+
+    /**
+     * Use an address result as the position
+     * @param {number} lat
+     * @param {number} lon
+     */
+    async useAddress(lat, lon) {
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        this.abortLocate();
+        this.cancelPicking();
+
+        try {
+            const [L] = await Promise.all([Geo.loadLeaflet(), this.ensureStops()]);
+            if (!this.map) this.initMap(L, [lat, lon], 16);
+        } catch (error) {
+            console.error('Error loading the map for an address:', error);
+            // The list still works without the map, as long as stops are loaded
+            if (App.stopGroups.length === 0) {
+                App.showError('nearbyList', `<p>${App.escapeHTML(error.message)}</p>`);
+                return;
+            }
+        }
+        this.setManualPosition({ lat, lng: lon });
     },
 
     /**
@@ -309,7 +461,6 @@ const Nearby = {
 
         result.sort((a, b) => a.dist - b.dist);
         this.sortedStops = result;
-        this.selectedStopId = null; // New position: back to the full list
     },
 
     /**
@@ -339,61 +490,27 @@ const Nearby = {
     },
 
     /**
-     * "N paragens encontradas", or "1 de N paragens" while a map stop is selected
+     * "N paragens encontradas"
      */
     renderCount(total) {
-        document.getElementById('nearbyCount').textContent = this.selectedStopId
-            ? `1 de ${total} ${total === 1 ? 'paragem' : 'paragens'}`
-            : `${total} ${total === 1 ? 'paragem encontrada' : 'paragens encontradas'}`;
+        document.getElementById('nearbyCount').textContent =
+            `${total} ${total === 1 ? 'paragem encontrada' : 'paragens encontradas'}`;
     },
 
     /**
-     * The selected stop's entry, if it is still inside the radius
+     * Stop marker: favorites in yellow, others in green.
+     * bubblingMouseEvents off: a tap on a stop never reaches the map (pick mode, long-press)
+     * @param {boolean} isFavorite
      */
-    selectedEntry(total) {
-        if (!this.selectedStopId) return null;
-        for (let i = 0; i < total; i++) {
-            if (this.sortedStops[i].stop.id === this.selectedStopId) return this.sortedStops[i];
-        }
-        return null;
-    },
-
-    /**
-     * Tap on a stop of the map: show only it in the list (same stop again, or null: show all)
-     * @param {string|null} stopId
-     */
-    selectMapStop(stopId) {
-        const previous = this.selectedStopId;
-        this.selectedStopId = stopId && stopId !== previous ? stopId : null;
-
-        // Restyle only the two markers involved: no re-render, so the map doesn't move
-        if (previous) this.styleMarker(previous);
-        if (this.selectedStopId) this.styleMarker(this.selectedStopId);
-
-        this.renderList(this.countInRadius());
-        if (this.selectedStopId) {
-            document.getElementById('nearbyCount').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-    },
-
-    /**
-     * @param {string} stopId
-     * @param {Set<string>} favoriteIds - Optional: read once per map render
-     */
-    markerStyle(stopId, favoriteIds = null) {
-        const isFavorite = favoriteIds ? favoriteIds.has(stopId) : Storage.isFavorite(stopId);
-        const fill = isFavorite ? '#f5b301' : '#198754';
-        return stopId === this.selectedStopId
-            ? { radius: 10, color: this.SELECTED_RING, weight: 3, fillColor: fill, fillOpacity: 1 }
-            : { radius: 6, color: '#fff', weight: 2, fillColor: fill, fillOpacity: 1 };
-    },
-
-    styleMarker(stopId) {
-        const marker = this.stopMarkers.get(stopId);
-        if (!marker) return;
-        marker.setStyle(this.markerStyle(stopId));
-        if (marker.setRadius) marker.setRadius(this.markerStyle(stopId).radius);
-        if (stopId === this.selectedStopId) marker.bringToFront();
+    markerStyle(isFavorite) {
+        return {
+            radius: 7,
+            color: '#fff',
+            weight: 2,
+            fillColor: isFavorite ? '#f5b301' : '#198754',
+            fillOpacity: 1,
+            bubblingMouseEvents: false
+        };
     },
 
     /**
@@ -402,21 +519,15 @@ const Nearby = {
      */
     renderList(total) {
         const list = document.getElementById('nearbyList');
+        this.renderCount(total);
 
         if (total === 0) {
-            this.selectedStopId = null;
-            this.renderCount(total);
             list.innerHTML = '<p class="text-muted text-center">Nenhuma paragem neste raio. Experimente aumentar o raio.</p>';
             return;
         }
 
         const favoriteIds = new Set(Storage.getFavorites().map(s => s.id));
-
-        // A stop tapped on the map: only that one (it may have left the radius meanwhile)
-        const selected = this.selectedEntry(total);
-        if (this.selectedStopId && !selected) this.selectedStopId = null;
-        this.renderCount(total);
-        const shown = selected ? [selected] : this.sortedStops.slice(0, Math.min(total, this.visibleCount));
+        const shown = this.sortedStops.slice(0, Math.min(total, this.visibleCount));
 
         const rowsHTML = shown.map(({ stop, dist }) => `
             <a href="#" class="list-group-item list-group-item-action" data-stop-id="${App.escapeHTML(stop.id)}">
@@ -433,17 +544,6 @@ const Nearby = {
                 </div>
             </a>
         `).join('');
-
-        if (selected) {
-            list.innerHTML = `
-                <div class="nearby-selected-head mb-2">
-                    <span>Paragem selecionada no mapa</span>
-                    <button type="button" id="nearbyShowAll" class="btn btn-sm btn-outline-secondary">✕ Mostrar todas</button>
-                </div>
-                <div class="list-group">${rowsHTML}</div>
-            `;
-            return;
-        }
 
         const remaining = total - shown.length;
         list.innerHTML = `
@@ -468,7 +568,11 @@ const Nearby = {
         container.style.display = 'block';
 
         // Fractional zoom lets fitBounds fill the map instead of rounding down a whole level
-        this.map = L.map(container, { preferCanvas: true, zoomSnap: 0.25 }).setView(center, zoom);
+        // Canvas keeps many markers fast; tolerance widens the tap target around each stop
+        this.map = L.map(container, {
+            renderer: L.canvas({ tolerance: 10 }),
+            zoomSnap: 0.25
+        }).setView(center, zoom);
 
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -493,9 +597,19 @@ const Nearby = {
 
         this.stopsLayer = L.layerGroup().addTo(this.map);
 
+        // Long-press (contextmenu on touch) sets the position by hand at any time
+        this.map.on('contextmenu', (e) => {
+            if (App.stopGroups.length === 0) return; // Stops not loaded yet
+            this.abortLocate();
+            this.cancelPicking();
+            this.setManualPosition(e.latlng);
+        });
+
         // Own pane + canvas so stop re-renders (shared canvas, painted in add order) never cover the dot
         this.map.createPane('userPane');
         this.map.getPane('userPane').style.zIndex = 450;
+        // Its canvas covers the whole map: let taps through to the stops below
+        this.map.getPane('userPane').style.pointerEvents = 'none';
 
         this.userMarker = L.circleMarker(center, {
             pane: 'userPane',
@@ -504,8 +618,9 @@ const Nearby = {
             color: '#fff',
             weight: 3,
             fillColor: '#0d6efd',
-            fillOpacity: 1
-        }).bindTooltip('Está aqui');
+            fillOpacity: 1,
+            interactive: false // Taps pass through to the stops (see the pane above)
+        });
     },
 
     /**
@@ -534,19 +649,19 @@ const Nearby = {
 
         this.radiusCircle.setRadius(this.radius);
         this.stopsLayer.clearLayers();
-        this.stopMarkers = new Map();
 
-        // Tapping a stop selects it: the list below then shows only that stop
+        // Tapping a stop opens its page, like the list rows
         for (let i = 0; i < total; i++) {
             const { stop, dist } = this.sortedStops[i];
 
-            const marker = L.circleMarker([stop.position.lat, stop.position.lon], this.markerStyle(stop.id, favoriteIds))
+            L.circleMarker([stop.position.lat, stop.position.lon], this.markerStyle(favoriteIds.has(stop.id)))
                 .bindTooltip(`${App.escapeHTML(stop.name)} · ${Geo.formatDistance(dist)}`)
-                .on('click', () => this.selectMapStop(stop.id))
+                .on('click', () => {
+                    this.cancelPicking();
+                    App.selectStop(stop.id);
+                })
                 .addTo(this.stopsLayer);
-            this.stopMarkers.set(stop.id, marker);
         }
-        if (this.selectedStopId) this.styleMarker(this.selectedStopId); // Bring it to the front
 
         this.fitToRadius();
     },
@@ -592,7 +707,7 @@ const Nearby = {
     renderUpdated() {
         const time = new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
         document.getElementById('nearbyUpdated').textContent = this.position && this.position.manual
-            ? `📍 Posição escolhida no mapa às ${time}`
+            ? `📍 Posição escolhida às ${time}`
             : `🕒 Localização às ${time}`;
     },
 

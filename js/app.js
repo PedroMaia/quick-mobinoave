@@ -22,16 +22,15 @@ const App = {
     showAllRoutes: false,      // "Mostrar todas as linhas" pressed on a filtered favorite
     favoriteEditor: null,      // { stopId, onSave } while the favorite dialog is open
     openTrips: new Set(),      // Route card keys whose "Viagens de hoje" panel is open
-    expandedStopId: null,      // Paragens list row whose actions are open
 
     // Main tabs -> view element and the module that drives it
     VIEWS: {
-        stops: { el: 'stopListView' },
-        nearby: { el: 'nearbyView', module: () => Nearby },
-        map: { el: 'liveMapView', module: () => LiveMap },
-        lines: { el: 'linesView', module: () => Lines },
-        timetable: { el: 'timetableView', module: () => Timetable },
-        settings: { el: 'settingsView', module: () => Settings } // Opened from the header gear, not a tab
+        stops: { el: 'stopListView', title: 'Paragens', module: () => StopsMap },
+        nearby: { el: 'nearbyView', title: 'Perto', module: () => Nearby },
+        map: { el: 'liveMapView', title: 'Mapa', module: () => LiveMap },
+        lines: { el: 'linesView', title: 'Linhas', module: () => Lines },
+        timetable: { el: 'timetableView', title: 'Horários', module: () => Timetable },
+        settings: { el: 'settingsView', title: 'Definições', module: () => Settings } // Opened from the header gear, not a tab
     },
 
     /**
@@ -86,18 +85,6 @@ const App = {
      * Set up event listeners
      */
     setupEventListeners() {
-        // Search input filter
-        const searchInput = document.getElementById('searchInput');
-        searchInput.addEventListener('input', (e) => {
-            this.onSearchInput(e.target.value);
-        });
-
-        // Bus line filter
-        const routeFilter = document.getElementById('routeFilter');
-        routeFilter.addEventListener('change', (e) => {
-            this.setRouteFilter(e.target.value || null);
-        });
-
         // Back button
         const backButton = document.getElementById('backButton');
         backButton.addEventListener('click', () => {
@@ -156,9 +143,6 @@ const App = {
             });
         });
 
-        // Paragens list rows (rendered many times: one delegated handler)
-        document.getElementById('stopList').addEventListener('click', (e) => this.onStopListClick(e));
-
         // Header gear: Definições as its own page
         document.getElementById('settingsBtn').addEventListener('click', () => {
             const onSettings = this.activeTab === 'settings' &&
@@ -199,6 +183,15 @@ const App = {
     },
 
     /**
+     * Show the current page's name in the header and the browser tab
+     * @param {string} title - Page name (pt-PT)
+     */
+    setHeaderTitle(title) {
+        document.getElementById('appTitle').textContent = title;
+        document.title = `${title} · MAVE`;
+    },
+
+    /**
      * Open the Paragens tab filtered to one line (from the Lines tab and the live map)
      * @param {string} routeId - Route ID
      */
@@ -214,7 +207,7 @@ const App = {
      */
     async loadStops() {
         try {
-            this.showLoading('stopList', 'A carregar paragens...');
+            StopsMap.setStatus('A carregar paragens...', { loading: true });
 
             this.stops = await MaveAPI.getStops();
             console.log(`Loaded ${this.stops.length} stops`);
@@ -231,6 +224,7 @@ const App = {
             });
 
             // Display stops (respecting any active filters)
+            StopsMap.setStatus(null);
             this.applyFilters();
 
             // Hide connection error if it was showing
@@ -238,12 +232,7 @@ const App = {
 
         } catch (error) {
             this.showConnectionError();
-            this.showError('stopList', `
-                <p>Não foi possível carregar as paragens.</p>
-                <button class="btn btn-primary btn-sm mt-2" onclick="App.loadStops()">
-                    Tentar novamente
-                </button>
-            `);
+            StopsMap.setStatus('Não foi possível carregar as paragens.', { retry: 'App.loadStops()' });
             console.error('Error loading stops:', error);
         }
     },
@@ -294,8 +283,6 @@ const App = {
      * Load active bus lines and fill the line filter
      */
     async loadRoutes() {
-        const routeFilter = document.getElementById('routeFilter');
-
         try {
             this.routes = await MaveAPI.getRoutes();
 
@@ -306,40 +293,12 @@ const App = {
                 return numA - numB || a.nameShort.localeCompare(b.nameShort, 'pt');
             });
 
-            routeFilter.innerHTML = `
-                <option value="">Todas as linhas</option>
-                ${this.routes.map(route => `
-                    <option value="${this.escapeHTML(route.id)}">
-                        ${this.escapeHTML(route.nameShort)} – ${this.escapeHTML(route.name)}
-                    </option>
-                `).join('')}
-            `;
-            routeFilter.parentElement.style.display = '';
         } catch (error) {
-            // Line filter is optional: hide it and keep the rest of the app working
+            // Line filter is optional: StopsMap hides it and the rest of the app keeps working
             console.error('Error loading routes:', error);
-            routeFilter.parentElement.style.display = 'none';
+            this.routes = [];
         }
-    },
-
-    /**
-     * Handle search input: a bus number selects that line, anything else filters by name
-     * @param {string} query - Search text
-     */
-    onSearchInput(query) {
-        const term = query.trim().toLowerCase();
-
-        if (term !== '') {
-            // Only jump when the number is unambiguous (e.g. "10" could still become "100")
-            const candidates = this.routes.filter(r => r.nameShort.toLowerCase().startsWith(term));
-            if (candidates.length === 1 && candidates[0].nameShort.toLowerCase() === term) {
-                document.getElementById('searchInput').value = '';
-                this.setRouteFilter(candidates[0].id);
-                return;
-            }
-        }
-
-        this.applyFilters();
+        StopsMap.renderFilterPanel();
     },
 
     /**
@@ -348,11 +307,9 @@ const App = {
      */
     async setRouteFilter(routeId) {
         const requestId = ++this.routeFilterRequest;
-        document.getElementById('routeFilter').value = routeId || '';
 
         if (routeId && !this.routeStopsCache[routeId]) {
-            this.showLoading('stopList', 'A carregar paragens da linha...');
-            document.getElementById('routeFilterInfo').innerHTML = '';
+            StopsMap.setStatus('A carregar paragens da linha...', { loading: true });
 
             try {
                 this.routeStopsCache[routeId] = await MaveAPI.getRouteStops(routeId);
@@ -360,16 +317,14 @@ const App = {
             } catch (error) {
                 if (requestId !== this.routeFilterRequest) return;
                 console.error('Error loading route stops:', error);
-                this.selectedRouteId = null;
-                document.getElementById('routeFilter').value = '';
-                this.showError('stopList', `
-                    <p>Não foi possível carregar as paragens desta linha.</p>
-                    <button class="btn btn-primary btn-sm mt-2" onclick="App.setRouteFilter('${this.escapeHTML(routeId)}')">
-                        Tentar novamente
-                    </button>
-                `);
+                // Route IDs come from the API: keep only safe characters in the inline handler
+                const safeId = String(routeId).replace(/[^\w-]/g, '');
+                StopsMap.setStatus('Não foi possível carregar as paragens desta linha.', {
+                    retry: `App.setRouteFilter('${safeId}')`
+                });
                 return;
             }
+            if (requestId === this.routeFilterRequest) StopsMap.setStatus(null);
         }
 
         // Ignore stale responses if the user picked another line meanwhile
@@ -380,7 +335,7 @@ const App = {
     },
 
     /**
-     * Apply bus line filter and search text, then render
+     * Apply the bus line filter, then draw the stops on the Paragens map
      */
     applyFilters() {
         let stops = this.stopGroups;
@@ -398,156 +353,7 @@ const App = {
             });
         }
 
-        this.renderRouteFilterInfo(stops.length);
-
-        const query = document.getElementById('searchInput').value;
-        const searchTerm = query.toLowerCase().trim();
-
-        if (searchTerm !== '') {
-            stops = stops.filter(stop => {
-                return stop.name.toLowerCase().includes(searchTerm) ||
-                       stop.nameShort.toLowerCase().includes(searchTerm);
-            });
-        }
-
-        this.renderStops(stops);
-    },
-
-    /**
-     * Render the header shown while a bus line filter is active
-     * @param {number} stopCount - Number of stops on the line
-     */
-    renderRouteFilterInfo(stopCount) {
-        const container = document.getElementById('routeFilterInfo');
-        const route = this.routes.find(r => r.id === this.selectedRouteId);
-
-        if (!route) {
-            container.innerHTML = '';
-            return;
-        }
-
-        container.innerHTML = `
-            <div class="d-flex align-items-center justify-content-between route-filter-info">
-                <div>
-                    <span class="line-sign" style="background-color: #${route.color || '6c757d'}">${this.escapeHTML(route.nameShort)}</span>
-                    <span class="ms-2 small">${this.escapeHTML(route.name)}</span>
-                    <span class="ms-2 small text-muted">(${stopCount} paragens)</span>
-                </div>
-                <button class="btn btn-sm btn-outline-secondary" id="clearRouteFilterBtn" aria-label="Remover filtro de linha">✕</button>
-            </div>
-        `;
-
-        document.getElementById('clearRouteFilterBtn').addEventListener('click', () => {
-            this.setRouteFilter(null);
-        });
-    },
-
-    /**
-     * Render stops list
-     * @param {Array} stops - Array of stop objects to display
-     */
-    renderStops(stops) {
-        const stopList = document.getElementById('stopList');
-
-        if (stops.length === 0) {
-            this.expandedStopId = null;
-            stopList.innerHTML = '<p class="text-muted text-center">Nenhuma paragem encontrada.</p>';
-            return;
-        }
-
-        // A stop filtered out of the list loses its expansion
-        if (this.expandedStopId && !stops.some(s => s.id === this.expandedStopId)) this.expandedStopId = null;
-
-        const favoriteIds = new Set(Storage.getFavorites().map(s => s.id));
-
-        // Same row design as the Linhas tab; actions only on the open row (clicks: setupEventListeners)
-        const listHTML = stops.map(stop => this.stopRowHTML(stop, favoriteIds.has(stop.id))).join('');
-
-        stopList.innerHTML = `
-            ${this.selectedRouteId ? '' : `<p class="small text-muted mb-2">${stops.length} ${stops.length === 1 ? 'paragem' : 'paragens'}</p>`}
-            <div class="list-group">${listHTML}</div>
-        `;
-    },
-
-    STOP_ICON: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="8" rx="1.5"/><path d="M12 11v10M9 21h6"/></svg>',
-
-    /**
-     * One row of the Paragens list
-     * @param {object} stop - Stop group
-     * @param {boolean} isFavorite
-     * @returns {string} - HTML
-     */
-    stopRowHTML(stop, isFavorite) {
-        const id = this.escapeHTML(String(stop.id));
-        const expanded = stop.id === this.expandedStopId;
-        return `
-            <div class="list-group-item line-row stop-row ${expanded ? 'expanded' : ''}" data-stop-item="${id}">
-                <button type="button" class="line-row-main" data-stop-row="${id}" aria-expanded="${expanded}">
-                    <span class="stop-badge">${this.STOP_ICON}</span>
-                    <span class="line-name">${this.escapeHTML(stop.name)}</span>
-                    ${isFavorite ? '<span class="favorite-mark" title="Favorito">★</span>' : ''}
-                    <span class="stop-chevron" aria-hidden="true">›</span>
-                </button>
-                ${expanded ? this.stopActionsHTML(stop, isFavorite) : ''}
-            </div>
-        `;
-    },
-
-    stopActionsHTML(stop, isFavorite) {
-        const id = this.escapeHTML(String(stop.id));
-        return `
-            <div class="d-flex flex-wrap gap-2 mt-2 line-actions">
-                <button type="button" class="btn btn-sm btn-outline-primary" data-stop-action="open" data-stop-id="${id}">🕒 Ver horários</button>
-                <button type="button" class="btn btn-sm btn-outline-warning" data-stop-action="fav" data-stop-id="${id}" aria-pressed="${isFavorite}">
-                    ${isFavorite ? '★ Remover dos favoritos' : '⭐ Favorito'}
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-stop-action="map" data-stop-id="${id}">🗺️ Mapa</button>
-            </div>
-        `;
-    },
-
-    /**
-     * Redraw one row of the Paragens list in place (the list can hold ~2500 rows)
-     * @param {string} stopId - Stop group ID
-     */
-    refreshStopRow(stopId) {
-        const stop = this.groupByStopId.get(stopId);
-        const row = [...document.querySelectorAll('#stopList [data-stop-item]')]
-            .find(el => el.getAttribute('data-stop-item') === String(stopId));
-        if (!stop || !row) return;
-        row.outerHTML = this.stopRowHTML(stop, Storage.isFavorite(stop.id));
-    },
-
-    /**
-     * Clicks in the Paragens list: expand a row, or one of its actions
-     */
-    onStopListClick(e) {
-        const action = e.target.closest('[data-stop-action]');
-        if (action) {
-            const stop = this.groupByStopId.get(action.getAttribute('data-stop-id'));
-            if (!stop) return;
-            const kind = action.getAttribute('data-stop-action');
-            if (kind === 'open') {
-                this.selectStop(stop.id);
-            } else if (kind === 'fav') {
-                Storage.toggleFavorite(stop);
-                this.refreshStopRow(stop.id);
-                this.renderFavorites();
-            } else if (kind === 'map') {
-                this.showTab('map');
-                LiveMap.showStop(stop);
-                window.scrollTo({ top: 0 });
-            }
-            return;
-        }
-
-        const row = e.target.closest('[data-stop-row]');
-        if (!row) return;
-        const stopId = row.getAttribute('data-stop-row');
-        const previous = this.expandedStopId;
-        this.expandedStopId = previous === stopId ? null : stopId;
-        if (previous) this.refreshStopRow(previous);
-        if (this.expandedStopId) this.refreshStopRow(this.expandedStopId);
+        StopsMap.render(stops);
     },
 
     /**
@@ -567,75 +373,6 @@ const App = {
 
         // Load and show stop details
         await this.loadStopDetails();
-    },
-
-    /**
-     * Render favorite stops
-     */
-    renderFavorites() {
-        const favorites = Storage.getFavorites();
-        const favoritesContainer = document.getElementById('favoriteStops');
-
-        // Saved Mapa views: one tap opens the map with those lines
-        const views = Storage.getMapViews();
-        const viewsHTML = views.length === 0 ? '' : `
-            <div class="mb-3">
-                <h6 class="text-muted mb-2">Vistas do mapa</h6>
-                <div class="d-flex flex-wrap gap-2">
-                    ${views.map(view => `
-                        <button class="btn btn-sm btn-outline-primary map-view-shortcut" data-view-id="${this.escapeHTML(view.id)}">
-                            ${this.escapeHTML(view.name)}
-                            ${this.favoriteLineBadges({ routeIds: view.routeIds })}
-                        </button>
-                    `).join('')}
-                </div>
-            </div>
-        `;
-        const wireViews = () => {
-            favoritesContainer.querySelectorAll('.map-view-shortcut').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const view = Storage.getMapViews().find(v => v.id === btn.getAttribute('data-view-id'));
-                    if (!view) return;
-                    this.showTab('map');
-                    LiveMap.setLineFilter(view.routeIds);
-                });
-            });
-        };
-
-        if (favorites.length === 0) {
-            favoritesContainer.innerHTML = `
-                ${viewsHTML}
-                <p class="small text-muted mb-0">
-                    ⭐ Toque na estrela de uma paragem para a guardar nos favoritos.
-                </p>
-            `;
-            wireViews();
-            return;
-        }
-
-        favoritesContainer.innerHTML = `
-            ${viewsHTML}
-            <div class="mb-3">
-                <h6 class="text-muted mb-2">⭐ Favoritos</h6>
-                <div class="d-flex flex-wrap gap-2">
-                    ${favorites.map(fav => `
-                        <button class="btn btn-sm btn-outline-primary favorite-stop-btn" data-stop-id="${this.escapeHTML(fav.id)}">
-                            ${this.escapeHTML(Storage.favoriteLabel(fav))}
-                            ${this.favoriteLineBadges(fav)}
-                        </button>
-                    `).join('')}
-                </div>
-            </div>
-        `;
-
-        // Add click handlers for favorite stops
-        favoritesContainer.querySelectorAll('.favorite-stop-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const fav = Storage.getFavorite(btn.getAttribute('data-stop-id'));
-                if (fav) this.selectStop(fav.id, { routeIds: fav.routeIds });
-            });
-        });
-        wireViews();
     },
 
     /**
@@ -827,27 +564,14 @@ const App = {
             tab.classList.toggle('active', active);
             tab.setAttribute('aria-selected', active ? 'true' : 'false');
         });
+        this.setHeaderTitle(this.VIEWS[this.activeTab].title);
 
-        // The live map polls: stop it whenever it's off screen
+        // The live maps poll: stop them whenever they're off screen
         if (this.activeTab !== 'map') LiveMap.hide();
+        if (this.activeTab !== 'stops') StopsMap.hide();
         if (this.activeTab !== 'lines') RouteMap.destroy();
 
-        const module = this.VIEWS[this.activeTab].module;
-        if (module) {
-            module().show();
-            return;
-        }
-
-        // Refresh favorites (in case they were updated)
-        this.renderFavorites();
-
-        // Clear search text but keep the bus line filter
-        document.getElementById('searchInput').value = '';
-
-        // Keep the load error / retry button visible if stops failed to load
-        if (this.stops.length > 0) {
-            this.applyFilters();
-        }
+        this.VIEWS[this.activeTab].module().show();
     },
 
     /**
@@ -859,9 +583,11 @@ const App = {
             document.getElementById(view.el).style.display = 'none';
         });
         document.getElementById('stopDetailView').style.display = 'block';
+        this.setHeaderTitle('Paragem');
         document.getElementById('settingsBtn').classList.remove('active');
         document.getElementById('settingsBtn').setAttribute('aria-pressed', 'false');
         LiveMap.hide();
+        StopsMap.hide();
         RouteMap.destroy();
 
         // Clear any existing refresh interval

@@ -22,7 +22,7 @@ const Geo = {
             return await this.watchForPosition({
                 enableHighAccuracy: true,
                 maximumAge: fresh ? 0 : 60000
-            }, 12000);
+            }, this.platform() === 'android' ? 12000 : 8000); // CoreLocation (Mac/iOS) doesn't warm up like Android GPS
         } catch (error) {
             // Permission denied: retrying won't help
             if (error.code === 1) throw this.positionError(error);
@@ -84,32 +84,118 @@ const Geo = {
      * @returns {Promise<Error>}
      */
     async diagnoseError(error) {
-        if (error.code === 2) {
-            try {
-                const status = await navigator.permissions.query({ name: 'geolocation' });
-                // The site is allowed, so the block is between Chrome and Android
-                if (status.state === 'granted') {
-                    return new Error('O site tem permissão, mas o Chrome não está a receber a localização do Android. Abra Definições → Aplicações → Chrome → Autorizações → Localização → Permitir, e ative "Usar localização exata". Depois toque em Tentar novamente. Ou escolha a sua posição no mapa.');
-                }
-            } catch (permissionsError) {
-                // Permissions API unavailable: use the generic message
-            }
+        // Android only: the site is allowed, so the block is between Chrome and Android
+        if (error.code === 2 && this.platform() === 'android' && await this.permissionState() === 'granted') {
+            const err = new Error('O site tem permissão, mas o Chrome não está a receber a localização do Android. Abra Definições → Aplicações → Chrome → Autorizações → Localização → Permitir, e ative "Usar localização exata". Depois toque em Tentar novamente. Ou escolha a sua posição no mapa.');
+            err.code = error.code;
+            return err;
         }
         return this.positionError(error);
     },
 
     /**
-     * Turn a GeolocationPositionError into a user-facing message
+     * Device family, for setting instructions
+     * @returns {string} - 'android' | 'ios' | 'mac' | 'other'
+     */
+    platform() {
+        const ua = navigator.userAgent;
+        if (/Android/i.test(ua)) return 'android';
+        if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+        if (/Macintosh/i.test(ua)) {
+            return navigator.maxTouchPoints > 1 ? 'ios' : 'mac'; // iPad in desktop mode says "Macintosh"
+        }
+        return 'other';
+    },
+
+    /**
+     * Turn a GeolocationPositionError into a user-facing message.
+     * Code 2 on Mac/iOS is CoreLocation's kCLErrorLocationUnknown (often Wi-Fi off or Location Services off).
      * @param {GeolocationPositionError} error
      * @returns {Error}
      */
     positionError(error) {
-        const messages = {
-            1: 'Permissão de localização negada. Ative-a nas definições do navegador (ícone 🔒 junto ao endereço → Localização → Permitir).',
-            2: 'Não foi possível determinar a sua localização. Verifique se a localização do telemóvel está ligada, se o Chrome tem permissão (Definições → Aplicações → Chrome → Autorizações → Localização) e se a "Precisão da localização Google" está ativa. Ou escolha a sua posição no mapa.',
-            3: 'A obtenção da localização demorou demasiado. Verifique se a localização do telemóvel está ligada e tente novamente.'
+        const byPlatform = {
+            android: {
+                1: 'Localização bloqueada para este site. No Chrome: toque em 🔒 junto ao endereço (ou ⋮ → Definições → Definições do site) → Localização → Permitir. Na app instalada: mantenha o ícone premido → Informações da app → Autorizações → Localização → Permitir.',
+                2: 'Não foi possível determinar a sua localização. Verifique se a localização do telemóvel está ligada, se o Chrome tem permissão (Definições → Aplicações → Chrome → Autorizações → Localização) e se a "Precisão da localização Google" está ativa. Ou escolha a sua posição no mapa.',
+                3: 'A obtenção da localização demorou demasiado. Verifique se a localização do telemóvel está ligada e tente novamente.'
+            },
+            ios: {
+                1: 'Localização bloqueada para este site. Abra Definições → Safari (ou Chrome) → Localização → Permitir, e confirme em Definições → Privacidade e segurança → Serviços de localização que estão ligados.',
+                2: 'O iPhone não conseguiu determinar a localização. Confirme em Definições → Privacidade e segurança → Serviços de localização que estão ligados e que o Safari/Chrome tem acesso ("Ao usar a app", com Localização exata). Ou escreva a morada em "Escolher no mapa".',
+                3: 'A obtenção da localização demorou demasiado. Confirme que os Serviços de localização estão ligados e tente novamente, ou escreva a morada em "Escolher no mapa".'
+            },
+            mac: {
+                1: 'Localização bloqueada para este site. Clique no 🔒 junto ao endereço → Localização → Permitir.',
+                2: 'O Mac não conseguiu determinar a localização. Ligue o Wi-Fi (o Mac usa as redes Wi-Fi para se localizar) e confirme em Definições do Sistema → Privacidade e segurança → Serviços de localização que estão ativos para o Chrome/Safari. Ou escreva a morada em "Escolher no mapa".',
+                3: 'A obtenção da localização demorou demasiado. Ligue o Wi-Fi e tente novamente, ou escreva a morada em "Escolher no mapa".'
+            },
+            other: {
+                1: 'Localização bloqueada para este site. Clique no 🔒 junto ao endereço → Localização → Permitir.',
+                2: 'Não foi possível determinar a sua localização. Confirme que a localização do dispositivo está ligada, ou escreva a morada em "Escolher no mapa".',
+                3: 'A obtenção da localização demorou demasiado. Tente novamente, ou escreva a morada em "Escolher no mapa".'
+            }
         };
-        return new Error(messages[error.code] || 'Erro ao obter a localização.');
+        const messages = byPlatform[this.platform()];
+        const err = new Error(messages[error.code] || 'Erro ao obter a localização.');
+        err.code = error.code;
+        return err;
+    },
+
+    /**
+     * Find an address with Nominatim (OpenStreetMap). Usage policy: only on submit, max 1 request/second.
+     * @param {string} query - Address typed by the user
+     * @returns {Promise<Array<{name: string, lat: number, lon: number}>>}
+     */
+    async searchAddress(query) {
+        const wait = this.lastAddressSearch + 1000 - Date.now();
+        if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+        this.lastAddressSearch = Date.now();
+
+        // Portuguese postal code ("4760-104", "4760104" or just "4760"): structured search
+        const postal = query.trim().match(/^(\d{4})(?:-?(\d{3}))?$/);
+        const where = postal
+            ? { postalcode: postal[2] ? `${postal[1]}-${postal[2]}` : postal[1] }
+            : { q: query };
+
+        const params = new URLSearchParams({
+            ...where,
+            format: 'jsonv2',
+            limit: '5',
+            countrycodes: 'pt',
+            'accept-language': 'pt-PT',
+            addressdetails: '0',
+            viewbox: '-8.75,41.60,-8.10,41.25', // Vale do Ave first, other places still allowed
+            bounded: '0'
+        });
+
+        let results;
+        try {
+            const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            results = await response.json();
+        } catch (error) {
+            console.error('Error searching address:', error);
+            throw new Error('Não foi possível procurar a morada.');
+        }
+
+        return results
+            .map(r => ({ name: r.display_name, lat: parseFloat(r.lat), lon: parseFloat(r.lon) }))
+            .filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+    },
+    lastAddressSearch: 0,
+
+    /**
+     * Current geolocation permission for this site
+     * @returns {Promise<string|null>} - 'granted' | 'prompt' | 'denied', or null if unknown
+     */
+    async permissionState() {
+        try {
+            const status = await navigator.permissions.query({ name: 'geolocation' });
+            return status.state;
+        } catch (error) {
+            return null; // Permissions API unavailable
+        }
     },
 
     /**

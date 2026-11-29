@@ -269,13 +269,6 @@ body {
     font-size: 1rem;
 }
 
-.route-filter-info {
-    background-color: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-ctl);
-    padding: 0.5rem 0.75rem;
-}
-
 /* ---------- Line number sign ---------- */
 .line-sign {
     display: inline-flex;
@@ -339,65 +332,6 @@ body {
 
 .list-group-item small {
     font-size: 0.85rem;
-}
-
-.stop-chevron {
-    color: var(--ink-soft);
-    font-size: 1.4rem;
-    line-height: 1;
-    padding-left: 0.5rem;
-}
-
-/* Perto: list narrowed to the stop tapped on the map */
-.nearby-selected-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--ink-soft);
-}
-
-/* Paragens list: same rows as the Linhas tab */
-.stop-badge {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 3rem;
-    height: 1.7rem;
-    border-radius: var(--r-sign);
-    background-color: var(--ave);
-    color: #fff;
-}
-
-.stop-badge svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
-
-.stop-row .line-name {
-    font-weight: 600;
-}
-
-.stop-row .stop-chevron {
-    display: inline-block;
-    transition: transform 0.15s ease;
-}
-
-.stop-row.expanded .stop-chevron {
-    transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .stop-row .stop-chevron {
-        transition: none;
-    }
 }
 
 /* ---------- Cards ---------- */
@@ -649,6 +583,507 @@ body {
 
 .stop-map {
     height: 200px;
+}
+
+/* ---------- Paragens: full map with floating search and stop card ---------- */
+.stops-screen {
+    position: relative;
+    /* Header and page padding above, tab bar below */
+    height: calc(100dvh - var(--tab-bar-height) - env(safe-area-inset-bottom, 0px) - 7.5rem);
+    min-height: 420px;
+    border-radius: var(--r-box);
+    border: 1px solid var(--rule);
+    overflow: hidden;
+}
+
+.stops-map {
+    position: absolute;
+    inset: 0;
+    z-index: 0; /* Leaflet panes stay inside: the floating parts sit above */
+}
+
+.stops-top {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    pointer-events: none; /* The map stays draggable between the chips */
+}
+
+.stops-top > * {
+    pointer-events: auto;
+}
+
+.stops-search-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.stops-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 48px;
+    padding: 0 1rem;
+    background-color: var(--surface);
+    border-radius: 16px;
+    box-shadow: var(--float);
+}
+
+.stops-search-icon,
+.stops-filter-btn svg,
+.stops-locate svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.stops-search-icon {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    color: var(--ink-soft);
+}
+
+.stops-search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 1rem;
+}
+
+.stops-search:focus-within {
+    outline: 2px solid var(--ave);
+    outline-offset: 1px;
+}
+
+.stops-filter-btn {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 16px;
+    background-color: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--float);
+}
+
+.stops-filter-btn svg {
+    width: 22px;
+    height: 22px;
+}
+
+.stops-filter-btn.active {
+    background-color: var(--ave);
+    color: #fff;
+}
+
+.stops-float {
+    background-color: var(--surface);
+    border-radius: 16px;
+    box-shadow: var(--float);
+    padding: 0.4rem;
+    max-height: min(55vh, 420px);
+    overflow-y: auto;
+}
+
+.stops-suggest-head {
+    margin: 0.4rem 0.6rem 0.2rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-soft);
+}
+
+.stops-suggest-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    min-height: 44px;
+    padding: 0.4rem 0.6rem;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
+}
+
+.stops-suggest-row:hover,
+.stops-suggest-row:focus-visible {
+    background-color: var(--ave-tint);
+}
+
+.stops-suggest-icon {
+    flex-shrink: 0;
+    width: 1.5rem;
+    text-align: center;
+    color: var(--live);
+}
+
+.stops-suggest-text {
+    min-width: 0;
+    line-height: 1.25;
+}
+
+.stops-suggest-text small {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 0.8rem;
+}
+
+.stops-suggest-address {
+    border-top: 1px solid var(--rule);
+    border-radius: 0 0 var(--r-ctl) var(--r-ctl);
+    margin-top: 0.2rem;
+    font-weight: 600;
+    color: var(--ave);
+}
+
+.stops-suggest-empty {
+    margin: 0;
+    padding: 0.6rem;
+    color: var(--ink-soft);
+}
+
+.stops-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.2rem 0.4rem 0.4rem;
+}
+
+.stops-chips {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 0.25rem;
+}
+
+.stops-chips[hidden],
+.stops-float[hidden],
+.stops-toast[hidden],
+.stop-sheet[hidden] {
+    display: none;
+}
+
+.stops-chip {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 36px;
+    padding: 0.2rem 0.8rem;
+    border: 0;
+    border-radius: 999px;
+    background-color: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.9rem;
+    box-shadow: 0 2px 8px rgba(21, 36, 44, 0.16);
+    white-space: nowrap;
+}
+
+.stops-chip-star {
+    color: #d99a00;
+}
+
+.stops-chip-line .line-sign {
+    min-width: 2.2rem;
+    padding: 0.2rem 0.4rem;
+    font-size: 0.85rem;
+}
+
+.stops-toast {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 11;
+    width: min(92%, 420px);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.75rem 2.5rem 0.75rem 1rem;
+    background-color: var(--surface);
+    border-radius: 16px;
+    box-shadow: var(--float);
+}
+
+.stops-toast-text {
+    flex: 1 1 12rem;
+}
+
+.stops-toast-close {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.5rem;
+    border: 0;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 1.1rem;
+    padding: 0.25rem;
+}
+
+.stops-locate {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 1.25rem;
+    z-index: 10;
+    width: 52px;
+    height: 52px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 16px;
+    background-color: var(--ave);
+    color: #fff;
+    box-shadow: var(--float);
+}
+
+.stops-locate svg {
+    width: 26px;
+    height: 26px;
+}
+
+.stops-locate.locating svg {
+    animation: stops-pulse 1s ease-in-out infinite;
+}
+
+@keyframes stops-pulse {
+    50% { opacity: 0.35; }
+}
+
+/* The card covers the bottom: the button hides behind it on small screens */
+.stops-locate.above-sheet {
+    display: none;
+}
+
+/* Bottom card of the tapped stop */
+.stop-sheet {
+    position: absolute;
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    max-height: 62%;
+    padding: 1rem 1rem 0.9rem;
+    background-color: var(--surface);
+    border-radius: 20px;
+    box-shadow: var(--float);
+}
+
+.sheet-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
+}
+
+.sheet-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0.2rem 0 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.sheet-icon-btn {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.sheet-icon-btn:hover {
+    background-color: var(--ave-tint);
+}
+
+.sheet-fav {
+    font-size: 1.6rem;
+    color: var(--ink);
+}
+
+.sheet-fav.active {
+    color: var(--stop);
+}
+
+.sheet-note-top {
+    margin: 0.25rem 0 0;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+}
+
+.sheet-codes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.6rem;
+}
+
+.sheet-code {
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--r-ctl);
+    background-color: var(--paper);
+    font-weight: 600;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.sheet-section {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.85rem 0 0.4rem;
+    font-weight: 700;
+    color: var(--ink-soft);
+}
+
+.sheet-rule {
+    flex: 1 1 auto;
+    height: 1px;
+    background-color: var(--rule);
+}
+
+.sheet-countdown {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    background-color: var(--paper);
+    font-weight: 600;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.sheet-body {
+    flex: 1 1 auto;
+    min-height: 3rem;
+    overflow-y: auto;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-box);
+}
+
+.sheet-arrival {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+}
+
+.sheet-arrival + .sheet-arrival {
+    border-top: 1px solid var(--rule);
+}
+
+.sheet-arrival-main {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.sheet-dest {
+    margin: 0;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sheet-times {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.9rem;
+    margin-top: 0.1rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.sheet-time {
+    color: var(--ink-soft);
+    font-weight: 600;
+}
+
+.sheet-time.live {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--live);
+    font-weight: 700;
+}
+
+.sheet-time-label {
+    color: var(--ink-soft);
+    font-size: 0.85rem;
+}
+
+.sheet-empty {
+    margin: 0;
+    padding: 0.75rem;
+    color: var(--ink-soft);
+}
+
+.sheet-disclaimer {
+    margin: 0.6rem 0 0.75rem;
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+}
+
+.sheet-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+}
+
+.sheet-actions .btn {
+    min-height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    font-size: 1rem;
+}
+
+/* Wide screens: the card floats on the left instead of across the map */
+@media (min-width: 768px) {
+    .stop-sheet {
+        right: auto;
+        width: 400px;
+        top: auto;
+    }
+
+    .stops-locate.above-sheet {
+        display: inline-flex;
+    }
+
+    .stops-top {
+        right: auto;
+        width: min(460px, calc(100% - 1.5rem));
+    }
 }
 
 .bus-marker {
@@ -1058,6 +1493,32 @@ body {
     padding-top: 0.75rem;
 }
 
+/* GPS / pick-by-hand buttons above the map, sharing the width */
+.nearby-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.nearby-actions .btn {
+    flex: 1 1 0;
+}
+
+/* Address search while picking the position by hand */
+.nearby-address-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.nearby-address-row .form-control {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.nearby-address .list-group-item {
+    font-size: 0.85rem;
+    text-align: left;
+}
+
 /* ---------- Arrival alerts ---------- */
 .alerts-bar {
     background-color: var(--surface);
@@ -1152,7 +1613,7 @@ html {
 
 /* Better touch targets on mobile */
 @media (hover: none) and (pointer: coarse) {
-    .list-group-item, .btn, .favorite-stop-btn {
+    .list-group-item, .btn {
         min-height: 44px;
     }
 }
@@ -1172,7 +1633,16 @@ html {
         font-size: 0.85rem;
     }
 
-    #searchInput, #routeFilter, #linesSearch {
+    /* Paragens map edge to edge */
+    .stops-screen {
+        margin-left: -0.75rem;
+        margin-right: -0.75rem;
+        border-radius: 0;
+        border-left: 0;
+        border-right: 0;
+    }
+
+    #stopsSearch, #linesSearch {
         font-size: 16px; /* Prevents zoom on iOS */
     }
 

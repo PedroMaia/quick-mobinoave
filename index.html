@@ -36,15 +36,15 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=21">
+    <link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
     <div class="container py-4">
         <!-- Header -->
         <header class="app-header mb-3">
             <div class="app-header-text">
-                <h1>MAVE Bus Tracking</h1>
-                <p>Horários em tempo real no Vale do Ave</p>
+                <h1 id="appTitle">Mapa</h1>
+                <p>MAVE · Vale do Ave</p>
             </div>
             <button type="button" id="settingsBtn" class="settings-gear" aria-label="Definições" title="Definições" aria-pressed="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -67,28 +67,40 @@
         <!-- "Install the app" offer on phones, hidden once installed (filled by Install) -->
         <div id="installBanner" class="mb-3" style="display: none;"></div>
 
-        <!-- Main View: Stop List -->
+        <!-- Paragens: map of every stop (filled by StopsMap) -->
         <div id="stopListView" style="display: none;">
-            <!-- Search bar and bus line filter -->
-            <div class="row g-2 mb-3">
-                <div class="col-12 col-sm-8">
-                    <input type="text" id="searchInput" class="form-control" placeholder="Procurar paragem ou nº do autocarro...">
+            <div class="stops-screen">
+                <div id="stopsMap" class="stops-map"></div>
+
+                <!-- Floating search, line filter and favorite chips -->
+                <div class="stops-top">
+                    <div class="stops-search-row">
+                        <form id="stopsSearchForm" class="stops-search" role="search">
+                            <svg class="stops-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                            <input type="search" id="stopsSearch" placeholder="Paragem, linha, morada ou código postal"
+                                   autocomplete="off" enterkeyhint="search" aria-label="Pesquisar paragens"
+                                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="stopsSuggest">
+                        </form>
+                        <button type="button" id="stopsFilterBtn" class="stops-filter-btn" aria-label="Filtrar por linha"
+                                aria-expanded="false" aria-controls="stopsFilterPanel">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+                        </button>
+                    </div>
+                    <div id="stopsSuggest" class="stops-float stops-suggest" hidden></div>
+                    <div id="stopsFilterPanel" class="stops-float stops-filter-panel" hidden></div>
+                    <div id="stopsChips" class="stops-chips" role="group" aria-label="Favoritos e filtro" hidden></div>
                 </div>
-                <div class="col-12 col-sm-4">
-                    <select id="routeFilter" class="form-select" aria-label="Filtrar por linha">
-                        <option value="">Todas as linhas</option>
-                    </select>
-                </div>
+
+                <!-- Messages (loading, errors) -->
+                <div id="stopsToast" class="stops-toast" role="status" hidden></div>
+
+                <button type="button" id="stopsLocateBtn" class="stops-locate" aria-label="A minha localização">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>
+                </button>
+
+                <!-- Card of the tapped stop: next arrivals -->
+                <section id="stopSheet" class="stop-sheet" aria-label="Paragem selecionada" hidden></section>
             </div>
-
-            <!-- Favorite stops placeholder -->
-            <div id="favoriteStops" class="mb-3"></div>
-
-            <!-- Active route filter header -->
-            <div id="routeFilterInfo" class="mb-3"></div>
-
-            <!-- Stop list placeholder -->
-            <div id="stopList"></div>
         </div>
 
         <!-- Nearby View: stops within a radius of the user (hidden initially) -->
@@ -108,6 +120,21 @@
                 </div>
             </div>
 
+            <!-- Position source: GPS or a point picked by hand (both always available) -->
+            <div class="nearby-actions mb-3">
+                <button id="relocateBtn" type="button" class="btn btn-sm btn-outline-primary">📍 Usar GPS</button>
+                <button id="pickOnMapBtn" type="button" class="btn btn-sm btn-outline-secondary">👆 Escolher no mapa</button>
+            </div>
+
+            <!-- Address search (shown while picking the position by hand) -->
+            <form id="addressForm" class="nearby-address mb-3" hidden>
+                <div class="nearby-address-row">
+                    <input type="search" id="addressInput" class="form-control form-control-sm" placeholder="Morada, rua ou local" enterkeyhint="search" autocomplete="street-address" aria-label="Morada">
+                    <button type="submit" class="btn btn-sm btn-primary">Procurar</button>
+                </div>
+                <div id="addressResults" class="list-group mt-2"></div>
+            </form>
+
             <!-- Map (shown once Leaflet has loaded) -->
             <div id="nearbyMap" class="nearby-map mb-3" style="display: none;"></div>
 
@@ -119,12 +146,8 @@
             <div id="nearbyList"></div>
 
             <!-- Footer -->
-            <div class="nearby-footer d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+            <div class="nearby-footer mt-3">
                 <small id="nearbyUpdated" class="text-muted"></small>
-                <div class="d-flex flex-wrap gap-2">
-                    <button id="pickOnMapBtn" type="button" class="btn btn-sm btn-outline-secondary">Escolher no mapa</button>
-                    <button id="relocateBtn" type="button" class="btn btn-sm btn-outline-primary">Atualizar localização</button>
-                </div>
             </div>
         </div>
 
@@ -341,8 +364,8 @@
     <script src="js/api.js?v=9"></script>
     <script src="js/schedule.js?v=3"></script>
     <script src="js/storage.js?v=8"></script>
-    <script src="js/geo.js?v=7"></script>
-    <script src="js/nearby.js?v=9"></script>
+    <script src="js/geo.js?v=11"></script>
+    <script src="js/nearby.js?v=14"></script>
     <script src="js/stopmap.js?v=3"></script>
     <script src="js/busmap.js?v=3"></script>
     <script src="js/alerts.js?v=2"></script>
@@ -352,6 +375,7 @@
     <script src="js/timetable.js?v=3"></script>
     <script src="js/settings.js?v=3"></script>
     <script src="js/install.js?v=1"></script>
-    <script src="js/app.js?v=18"></script>
+    <script src="js/stopsmap.js?v=2"></script>
+    <script src="js/app.js?v=20"></script>
 </body>
 </html>
