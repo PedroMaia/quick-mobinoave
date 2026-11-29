@@ -167,10 +167,54 @@ body {
 /* ---------- Header ---------- */
 .app-header {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+}
+
+.app-header-text {
+    display: flex;
+    align-items: baseline;
     flex-wrap: wrap;
+    column-gap: 0.75rem;
+    min-width: 0;
+}
+
+/* Gear on the right of the header: opens Definições */
+.settings-gear {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--rule);
+    border-radius: 50%;
+    background-color: var(--surface);
+    color: var(--ink-soft);
+    padding: 0;
+}
+
+.settings-gear svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.settings-gear:hover,
+.settings-gear.active {
+    color: var(--ave);
+    border-color: var(--ave);
+    background-color: var(--ave-tint);
+}
+
+.settings-page-title {
+    font-size: 1.2rem;
+    font-weight: 700;
 }
 
 .app-header h1 {
@@ -304,6 +348,58 @@ body {
     padding-left: 0.5rem;
 }
 
+/* Perto: list narrowed to the stop tapped on the map */
+.nearby-selected-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+}
+
+/* Paragens list: same rows as the Linhas tab */
+.stop-badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 3rem;
+    height: 1.7rem;
+    border-radius: var(--r-sign);
+    background-color: var(--ave);
+    color: #fff;
+}
+
+.stop-badge svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.stop-row .line-name {
+    font-weight: 600;
+}
+
+.stop-row .stop-chevron {
+    display: inline-block;
+    transition: transform 0.15s ease;
+}
+
+.stop-row.expanded .stop-chevron {
+    transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .stop-row .stop-chevron {
+        transition: none;
+    }
+}
+
 /* ---------- Cards ---------- */
 .card {
     --bs-card-bg: var(--surface);
@@ -403,6 +499,11 @@ body {
     margin-top: 0.5rem;
 }
 
+/* Bus not yet on its way: time from the timetable, not live */
+.arrivals-note-waiting {
+    color: var(--ink-soft);
+}
+
 .schedule {
     margin-top: 0.75rem;
     font-size: 0.9rem;
@@ -431,23 +532,67 @@ body {
     color: var(--signal-ink);
 }
 
-/* ---------- Main tabs ---------- */
-.main-tabs {
+/* ---------- Main tabs: bottom tab bar (iPhone-style) ---------- */
+:root {
+    --tab-bar-height: 58px;
+}
+
+body {
+    /* Room for the fixed tab bar and the iPhone home indicator */
+    padding-bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px) + 0.75rem);
+}
+
+.tab-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1020; /* Above maps, below modals (1055) */
     background-color: var(--surface);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-box);
-    padding: 4px;
-    gap: 2px;
+    border-top: 1px solid var(--rule);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .tab-bar {
+        background-color: color-mix(in srgb, var(--surface) 85%, transparent);
+        -webkit-backdrop-filter: saturate(180%) blur(16px);
+        backdrop-filter: saturate(180%) blur(16px);
+    }
+}
+
+.main-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0;
+}
+
+.main-tabs .nav-item {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 .main-tabs .nav-link {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
-    border-radius: var(--r-ctl);
+    gap: 0.2rem;
+    width: 100%;
+    height: var(--tab-bar-height);
+    padding: 0.35rem 0.1rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font-size: 0.68rem;
     font-weight: 600;
+    line-height: 1.1;
     color: var(--ink-soft);
+    -webkit-tap-highlight-color: transparent;
 }
 
 .main-tabs .nav-link:hover {
@@ -455,13 +600,24 @@ body {
 }
 
 .main-tabs .nav-link.active {
-    background-color: var(--ave);
-    color: var(--surface);
+    background: none;
+    color: var(--ave);
+}
+
+.main-tabs .nav-link.active .tab-icon {
+    stroke-width: 2.2;
+}
+
+.main-tabs .tab-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .tab-icon {
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     flex-shrink: 0;
     fill: none;
     stroke: currentColor;
@@ -482,6 +638,7 @@ body {
 
 .live-map {
     height: 60vh;
+    height: calc(100dvh - 300px); /* Fits above the bottom tab bar */
     min-height: 320px;
 }
 
@@ -632,6 +789,137 @@ body {
     font-size: 0.75rem;
     color: var(--ink-soft);
     margin: 0.6rem 0 0;
+}
+
+/* Linhas: "Percurso no mapa" */
+.line-route-card .min-w-0 {
+    min-width: 0;
+}
+
+.line-route-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+}
+
+.line-route-map {
+    height: 360px;
+    border-radius: var(--r-box);
+    overflow: hidden;
+}
+
+.route-stops-details summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 0.5rem 0;
+}
+
+.route-stops {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 22rem;
+    overflow-y: auto;
+}
+
+.route-stops li {
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--rule);
+}
+
+.route-stop-row {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border: 0;
+    background: none;
+    text-align: left;
+    padding: 0.45rem 0.25rem;
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 0.9rem;
+}
+
+.route-stop-row:hover {
+    background-color: var(--ave-tint);
+}
+
+.route-stop-num {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    border: 2px solid var(--line-color);
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.route-stop-open {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    font-size: 1.3rem;
+    color: var(--ink-soft);
+    text-decoration: none;
+}
+
+/* Horários: searchable line / stop pickers */
+.tt-combo {
+    position: relative;
+}
+
+.tt-combo-list {
+    position: absolute;
+    z-index: 1050;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 18rem;
+    overflow-y: auto;
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-ctl);
+    box-shadow: var(--float);
+    padding: 0.25rem 0;
+}
+
+.tt-combo-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    border: 0;
+    background: none;
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+    color: var(--ink);
+    min-height: 44px;
+}
+
+.tt-combo-item:hover,
+.tt-combo-item.active {
+    background-color: var(--ave-tint);
+}
+
+.tt-combo-item .line-badge {
+    flex-shrink: 0;
+}
+
+.tt-combo-empty {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
 }
 
 /* Stop page: "Viagens de hoje" (leaves → arrives chips) */
@@ -896,15 +1184,6 @@ html {
         height: 240px;
     }
 
-    /* Five tabs: icon above a small label */
-    .main-tabs .nav-link {
-        flex-direction: column;
-        gap: 0.15rem;
-        padding: 0.4rem 0.1rem;
-        font-size: 0.72rem;
-        line-height: 1.2;
-    }
-
     .nearby-panel .small {
         font-size: 0.75rem;
     }
@@ -913,7 +1192,7 @@ html {
 /* ---------- Print ---------- */
 @media print {
     #searchInput, #routeFilter, #favoriteStops, #favoriteToggle, #backButton, .alert,
-    #mainTabs, .nearby-panel, .nearby-map, .nearby-footer, .live-map, .line-chips,
+    .tab-bar, .nearby-panel, .nearby-map, .nearby-footer, .live-map, .line-chips,
     #alertsBar, #alertBanner, #busMapCard, .route-actions {
         display: none;
     }

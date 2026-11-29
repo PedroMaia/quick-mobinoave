@@ -91,6 +91,65 @@ const Schedule = {
         }, force);
     },
 
+    // ---------- Route on a map ----------
+
+    pathCache: new Map(), // "path:routeId" -> { at, day, data }
+
+    pathKey(routeId) {
+        return `path:${routeId}`;
+    },
+
+    /** Cached paths of a line, or null when not loaded */
+    cachedRoutePaths(routeId) {
+        const entry = this.pathCache.get(this.pathKey(routeId));
+        return entry && entry.day === this.today() ? entry.data : null;
+    },
+
+    /**
+     * The line's path and ordered stops, one per direction (from the first trip of each
+     * direction today). Without trips today: the line's overall shape and its stops, unordered.
+     * @param {object} route - { id, name }
+     * @param {boolean} force - Ignore the cache
+     * @returns {Promise<Array>} - [{ direction, destination, shape, stops: [{ id, name, position }], unordered }]
+     */
+    routePaths(route, force = false) {
+        const routeId = String(route.id);
+        const key = this.pathKey(routeId);
+        if (!force && this.cachedRoutePaths(routeId)) return Promise.resolve(this.cachedRoutePaths(routeId));
+
+        return this.load(this.pathCache, key, async () => {
+            const journeys = await this.journeys(routeId, force);
+
+            const firstByDirection = new Map();
+            journeys.forEach(j => {
+                if (!firstByDirection.has(j.direction)) firstByDirection.set(j.direction, j);
+            });
+
+            const directions = [...firstByDirection.keys()].sort((a, b) => (a ?? 2) - (b ?? 2));
+            const paths = (await Promise.all(directions.map(async dir => {
+                const trip = await MaveAPI.getJourneyDetails(routeId, firstByDirection.get(dir).id, true);
+                const stops = (trip.circulations || [])
+                    .map(c => c.stage)
+                    .filter(s => s && s.position && s.position.lat && s.position.lon)
+                    .map(s => ({ id: String(s.id), name: App.titleCase(s.name || ''), position: s.position }));
+                if (stops.length === 0) return null;
+                const destination = App.destinationOf(route.name, dir) || stops[stops.length - 1].name;
+                return { direction: dir, destination, shape: trip.shape || null, stops, unordered: false };
+            }))).filter(Boolean);
+            if (paths.length > 0) return paths;
+
+            // No trips today: overall shape, stops of both directions
+            const line = await MaveAPI.getRoute(routeId);
+            const seen = new Set();
+            const stops = (line.stops || [])
+                .map(s => s.stage)
+                .filter(s => s && s.position && s.position.lat && s.position.lon && !seen.has(s.id) && seen.add(s.id))
+                .map(s => ({ id: String(s.id), name: App.titleCase(s.name || ''), position: s.position }))
+                .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+            return [{ direction: null, destination: '', shape: line.shape || null, stops, unordered: true }];
+        }, force);
+    },
+
     /**
      * One trip with times at every stop (doesn't change during the day)
      */
@@ -134,6 +193,67 @@ const Schedule = {
             }
             return '';
         });
+    },
+
+    // ---------- Grouping (for groupsHTML) ----------
+
+    /**
+     * A line's trips of today, one group per direction
+     * @param {object} route - { name } ("ORIGIN - DESTINATION VIA ...")
+     * @param {Array} journeys - From journeys()
+     */
+    lineGroups(route, journeys) {
+        const directions = [...new Set(journeys.map(j => j.direction))]
+            .sort((a, b) => (a ?? 2) - (b ?? 2));
+
+        return directions.map(dir => {
+            const destination = App.destinationOf(route.name, dir);
+            let heading = '';
+            if (destination) heading = `→ ${destination}`;
+            else if (directions.length > 1) heading = dir === 1 ? 'Sentido volta' : 'Sentido ida';
+
+            const trips = journeys.filter(j => j.direction === dir).map(j => {
+                const start = App.formatTime(j.startTime);
+                const hasEnd = typeof j.endTime === 'number' && j.endTime > j.startTime;
+                return {
+                    start: j.startTime,
+                    end: hasEnd ? j.endTime : null,
+                    isActive: j.isActive,
+                    text: start,
+                    label: `Parte ${start}${hasEnd ? ` · chega ${App.formatTime(j.endTime)}` : ''}`
+                };
+            });
+            return { heading, trips };
+        });
+    },
+
+    /**
+     * Trips leaving a stop ("09:47 → 10:00"), one group per destination in order of the first trip
+     * @param {Array} trips - From stopTrips()
+     */
+    stopTripGroups(trips) {
+        const groups = [];
+        const byDestination = new Map();
+        trips.forEach(trip => {
+            const heading = trip.destination ? `→ ${trip.destination}` : '';
+            if (!byDestination.has(heading)) {
+                const group = { heading, trips: [] };
+                byDestination.set(heading, group);
+                groups.push(group);
+            }
+
+            const leaves = App.formatTime(trip.atStop);
+            const arrives = trip.arrival !== null && trip.arrival >= trip.atStop ? App.formatTime(trip.arrival) : '';
+            byDestination.get(heading).trips.push({
+                start: trip.atStop,
+                end: arrives ? trip.arrival : null,
+                isActive: trip.isActive,
+                text: arrives ? `${leaves} → ${arrives}` : leaves,
+                label: `Sai desta paragem às ${leaves}` +
+                    (arrives ? ` · chega${trip.destination ? ` a ${trip.destination}` : ''} às ${arrives}` : '')
+            });
+        });
+        return groups;
     },
 
     // ---------- Panel HTML ----------

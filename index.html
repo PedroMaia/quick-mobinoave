@@ -2,7 +2,7 @@
 <html lang="pt">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="Acompanhamento de autocarros MAVE em tempo real na região do Vale do Ave">
     <meta name="theme-color" content="#0b5b75">
     <title>MAVE Bus Tracking - Vale do Ave</title>
@@ -36,14 +36,19 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=14">
+    <link rel="stylesheet" href="css/style.css?v=21">
 </head>
 <body>
     <div class="container py-4">
         <!-- Header -->
         <header class="app-header mb-3">
-            <h1>MAVE Bus Tracking</h1>
-            <p>Horários em tempo real no Vale do Ave</p>
+            <div class="app-header-text">
+                <h1>MAVE Bus Tracking</h1>
+                <p>Horários em tempo real no Vale do Ave</p>
+            </div>
+            <button type="button" id="settingsBtn" class="settings-gear" aria-label="Definições" title="Definições" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
         </header>
 
         <!-- Connection Error Alert (hidden by default) -->
@@ -62,27 +67,8 @@
         <!-- "Install the app" offer on phones, hidden once installed (filled by Install) -->
         <div id="installBanner" class="mb-3" style="display: none;"></div>
 
-        <!-- Main tabs -->
-        <ul class="nav nav-pills nav-fill mb-3 main-tabs" id="mainTabs" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link active" data-tab="stops" role="tab" aria-selected="true"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="8" rx="1.5"/><path d="M12 11v10M9 21h6"/></svg><span class="tab-label">Paragens</span></button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link" data-tab="nearby" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-11a6 6 0 0 1 12 0c0 5.6-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="tab-label">Perto</span></button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link" data-tab="map" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="tab-label">Mapa</span></button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link" data-tab="lines" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v3a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v1"/></svg><span class="tab-label">Linhas</span></button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link" data-tab="settings" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tab-label">Definições</span></button>
-            </li>
-        </ul>
-
         <!-- Main View: Stop List -->
-        <div id="stopListView">
+        <div id="stopListView" style="display: none;">
             <!-- Search bar and bus line filter -->
             <div class="row g-2 mb-3">
                 <div class="col-12 col-sm-8">
@@ -143,7 +129,7 @@
         </div>
 
         <!-- Live map of every bus (filled by LiveMap) -->
-        <div id="liveMapView" style="display: none;">
+        <div id="liveMapView">
             <div class="nearby-panel mb-2">
                 <div class="d-flex justify-content-between align-items-center gap-2">
                     <small id="liveMapStatus" class="text-muted">A carregar mapa...</small>
@@ -158,12 +144,41 @@
 
         <!-- Lines list (filled by Lines) -->
         <div id="linesView" style="display: none;">
+            <!-- "Percurso no mapa" of one line (filled by RouteMap) -->
+            <div id="lineRouteCard"></div>
             <input type="text" id="linesSearch" class="form-control mb-3" placeholder="Procurar linha (número ou destino)...">
             <div id="linesList"></div>
         </div>
 
-        <!-- Settings (filled by Settings) -->
+        <!-- Today's timetable of a line, or from one of its stops (filled by Timetable) -->
+        <div id="timetableView" style="display: none;">
+            <div class="row g-2 mb-3">
+                <div class="col-12 col-sm-6">
+                    <label for="ttLine" class="form-label small mb-1">Linha</label>
+                    <div class="tt-combo">
+                        <input type="search" id="ttLine" class="form-control" placeholder="Procurar linha (número ou destino)..."
+                               autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ttLineList">
+                        <div id="ttLineList" class="tt-combo-list" role="listbox" aria-label="Linhas" hidden></div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6" id="ttStopWrap" style="display: none;">
+                    <label for="ttStop" class="form-label small mb-1">A partir de</label>
+                    <div class="tt-combo">
+                        <input type="search" id="ttStop" class="form-control" placeholder="Procurar paragem da linha..."
+                               autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ttStopList">
+                        <div id="ttStopList" class="tt-combo-list" role="listbox" aria-label="Paragens da linha" hidden></div>
+                    </div>
+                </div>
+            </div>
+            <div id="ttResult"></div>
+        </div>
+
+        <!-- Settings, opened from the gear in the header (filled by Settings) -->
         <div id="settingsView" style="display: none;">
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <button type="button" id="settingsBack" class="btn btn-secondary">← Voltar</button>
+                <h2 class="settings-page-title mb-0">Definições</h2>
+            </div>
             <div class="card mb-3">
                 <div class="card-body">
                     <h6 class="settings-title">Alertas</h6>
@@ -297,23 +312,46 @@
         </div>
     </div>
 
+    <!-- Main tabs: fixed bar at the bottom of the screen (iPhone-style) -->
+    <nav class="tab-bar" aria-label="Navegação principal">
+        <ul class="nav main-tabs" id="mainTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" data-tab="stops" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="8" rx="1.5"/><path d="M12 11v10M9 21h6"/></svg><span class="tab-label">Paragens</span></button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" data-tab="nearby" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-11a6 6 0 0 1 12 0c0 5.6-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="tab-label">Perto</span></button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link active" data-tab="map" role="tab" aria-selected="true"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="tab-label">Mapa</span></button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" data-tab="lines" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v3a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v1"/></svg><span class="tab-label">Linhas</span></button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link" data-tab="timetable" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="tab-label">Horários</span></button>
+            </li>
+        </ul>
+    </nav>
+
     <!-- Bootstrap 5 JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
     <!-- App Scripts -->
     <!-- Bump ?v= whenever a JS/CSS file changes so GitHub Pages visitors don't get stale cached files -->
-    <script src="js/api.js?v=7"></script>
-    <script src="js/schedule.js?v=1"></script>
-    <script src="js/storage.js?v=7"></script>
+    <script src="js/api.js?v=9"></script>
+    <script src="js/schedule.js?v=3"></script>
+    <script src="js/storage.js?v=8"></script>
     <script src="js/geo.js?v=7"></script>
-    <script src="js/nearby.js?v=7"></script>
-    <script src="js/stopmap.js?v=2"></script>
+    <script src="js/nearby.js?v=9"></script>
+    <script src="js/stopmap.js?v=3"></script>
     <script src="js/busmap.js?v=3"></script>
     <script src="js/alerts.js?v=2"></script>
-    <script src="js/livemap.js?v=3"></script>
-    <script src="js/lines.js?v=3"></script>
+    <script src="js/livemap.js?v=4"></script>
+    <script src="js/routemap.js?v=1"></script>
+    <script src="js/lines.js?v=5"></script>
+    <script src="js/timetable.js?v=3"></script>
     <script src="js/settings.js?v=3"></script>
     <script src="js/install.js?v=1"></script>
-    <script src="js/app.js?v=11"></script>
+    <script src="js/app.js?v=18"></script>
 </body>
 </html>

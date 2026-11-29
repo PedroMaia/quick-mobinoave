@@ -29,6 +29,9 @@ const Lines = {
                     this.toggleSchedule(routeId);
                 } else if (kind === 'schedule-retry') {
                     this.loadJourneys(routeId, true);
+                } else if (kind === 'route') {
+                    const route = App.routes.find(r => String(r.id) === routeId);
+                    if (route) RouteMap.open(route);
                 } else if (kind === 'stops') {
                     App.showRouteStops(routeId);
                 } else {
@@ -89,6 +92,7 @@ const Lines = {
                             ${expanded ? `
                                 <div class="d-flex flex-wrap gap-2 mt-2 line-actions">
                                     <button type="button" class="btn btn-sm btn-outline-primary" data-line-action="stops" data-route-id="${App.escapeHTML(id)}">🚏 Paragens da linha</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-line-action="route" data-route-id="${App.escapeHTML(id)}">🧭 Percurso no mapa</button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" data-line-action="map" data-route-id="${App.escapeHTML(id)}">🗺️ Autocarros no mapa</button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary ${this.scheduleOpenId === id ? 'active' : ''}" data-line-action="schedule" data-route-id="${App.escapeHTML(id)}" aria-expanded="${this.scheduleOpenId === id}">🕒 Horário de hoje</button>
                                 </div>
@@ -145,30 +149,8 @@ const Lines = {
         }
         if (journeys.length === 0) return Schedule.emptyHTML('Sem partidas hoje.');
 
-        const directions = [...new Set(journeys.map(j => j.direction))]
-            .sort((a, b) => (a ?? 2) - (b ?? 2));
-
-        const groups = directions.map(dir => {
-            const destination = App.destinationOf(route.name, dir);
-            let heading = '';
-            if (destination) heading = `→ ${destination}`;
-            else if (directions.length > 1) heading = dir === 1 ? 'Sentido volta' : 'Sentido ida';
-
-            const trips = journeys.filter(j => j.direction === dir).map(j => {
-                const start = App.formatTime(j.startTime);
-                const hasEnd = typeof j.endTime === 'number' && j.endTime > j.startTime;
-                return {
-                    start: j.startTime,
-                    end: hasEnd ? j.endTime : null,
-                    isActive: j.isActive,
-                    text: start,
-                    label: `Parte ${start}${hasEnd ? ` · chega ${App.formatTime(j.endTime)}` : ''}`
-                };
-            });
-            return { heading, trips };
-        });
-
-        return Schedule.groupsHTML(groups, 'Horas de partida do início da linha. Horário de hoje.');
+        return Schedule.groupsHTML(Schedule.lineGroups(route, journeys),
+            'Horas de partida do início da linha. Horário de hoje.');
     },
 
     renderError(list) {

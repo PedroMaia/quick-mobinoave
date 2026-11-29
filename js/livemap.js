@@ -32,6 +32,8 @@ const LiveMap = {
     followInfo: null,         // Vehicle details of the followed bus (journey, next stop)
     followEnded: false,       // Followed bus left the network (trip ended)
     details: new Map(),       // vehicleId -> { data, at }: /locations/{id} for open popups
+    focusStop: null,          // Stop the map was centred on from the Paragens list
+    focusMarker: null,
     ON_TIME_SECONDS: 60,      // |delay| under this counts as on time
 
     /**
@@ -139,6 +141,7 @@ const LiveMap = {
 
         this.map = L.map('liveMap', { preferCanvas: true, zoomSnap: 0.25 })
             .setView(Nearby.REGION_CENTER, Nearby.REGION_ZOOM);
+        if (this.focusStop) this.applyFocus(); // A stop was picked before the map loaded
 
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -172,10 +175,54 @@ const LiveMap = {
      * @param {Array<string>} routeIds - Empty = all lines
      */
     setLineFilter(routeIds) {
+        this.clearFocus(); // Showing lines: the map zooms to their buses, not to a stop
         this.selected = new Set((routeIds || []).map(String));
         this.fitPending = true;
         this.renderChips();
         this.draw();
+    },
+
+    /**
+     * Centre the map on a stop and mark it (from the Paragens list)
+     * @param {object} stop - Stop (group) with position and name
+     */
+    showStop(stop) {
+        if (!stop || !stop.position) return;
+        this.focusStop = stop;
+        if (this.followId) {
+            this.followId = null;
+            this.followPaused = false;
+            this.followInfo = null;
+            this.followEnded = false;
+            this.renderFollowCard();
+        }
+        if (this.map) this.applyFocus(); // Otherwise initMap applies it once the map exists
+    },
+
+    applyFocus() {
+        const stop = this.focusStop;
+        if (!stop || !this.map) return;
+        if (this.focusMarker) this.focusMarker.remove();
+
+        const latLng = [stop.position.lat, stop.position.lon];
+        this.focusMarker = L.circleMarker(latLng, {
+            radius: 9,
+            color: '#fff',
+            weight: 3,
+            fillColor: '#dc3545',
+            fillOpacity: 1
+        }).bindTooltip(App.escapeHTML(stop.name), { permanent: true, direction: 'top', offset: [0, -10] })
+            .addTo(this.map);
+
+        this.map.invalidateSize();
+        this.map.setView(latLng, 16);
+        this.fitPending = false; // Keep the stop in view when the buses refresh
+    },
+
+    clearFocus() {
+        this.focusStop = null;
+        if (this.focusMarker) this.focusMarker.remove();
+        this.focusMarker = null;
     },
 
     /**

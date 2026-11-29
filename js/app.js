@@ -15,12 +15,14 @@ const App = {
     currentStop: null,   // Currently selected stop
     currentRoutes: [],   // Routes (with live data) shown in the stop page
     refreshInterval: null, // Auto-refresh interval ID
-    activeTab: 'stops',  // Key of VIEWS
+    activeTab: 'map',    // Key of VIEWS (the app opens on the Mapa tab)
+    tabBeforeSettings: 'stops', // Where "← Voltar" in Definições goes back to
     stopsReady: null,    // Promise for the initial stops load (used by Nearby)
     favoriteRouteFilter: null, // Lines to show when the stop was opened from a filtered favorite
     showAllRoutes: false,      // "Mostrar todas as linhas" pressed on a filtered favorite
     favoriteEditor: null,      // { stopId, onSave } while the favorite dialog is open
     openTrips: new Set(),      // Route card keys whose "Viagens de hoje" panel is open
+    expandedStopId: null,      // Paragens list row whose actions are open
 
     // Main tabs -> view element and the module that drives it
     VIEWS: {
@@ -28,7 +30,8 @@ const App = {
         nearby: { el: 'nearbyView', module: () => Nearby },
         map: { el: 'liveMapView', module: () => LiveMap },
         lines: { el: 'linesView', module: () => Lines },
-        settings: { el: 'settingsView', module: () => Settings }
+        timetable: { el: 'timetableView', module: () => Timetable },
+        settings: { el: 'settingsView', module: () => Settings } // Opened from the header gear, not a tab
     },
 
     /**
@@ -50,7 +53,7 @@ const App = {
         this.stopsReady = this.loadStops();
         await Promise.all([this.stopsReady, this.loadRoutes()]);
 
-        // Show stop list view
+        // Show the start tab (Mapa)
         this.showStopListView();
 
         // Deep link from a notification: ?stop=<id>
@@ -141,8 +144,36 @@ const App = {
         // Main tabs
         document.querySelectorAll('#mainTabs [data-tab]').forEach(tab => {
             tab.addEventListener('click', () => {
-                this.showTab(tab.getAttribute('data-tab'));
+                const name = tab.getAttribute('data-tab');
+                const onStopPage = document.getElementById('stopDetailView').style.display !== 'none';
+                // Tapping the tab you're already on scrolls back to the top (as on iPhone)
+                if (name === this.activeTab && !onStopPage) {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    return;
+                }
+                this.showTab(name);
+                window.scrollTo({ top: 0 });
             });
+        });
+
+        // Paragens list rows (rendered many times: one delegated handler)
+        document.getElementById('stopList').addEventListener('click', (e) => this.onStopListClick(e));
+
+        // Header gear: Definições as its own page
+        document.getElementById('settingsBtn').addEventListener('click', () => {
+            const onSettings = this.activeTab === 'settings' &&
+                document.getElementById('stopDetailView').style.display === 'none';
+            if (onSettings) {
+                this.showTab(this.tabBeforeSettings);
+                return;
+            }
+            // From a stop page, Voltar goes back to the tab that stop was opened from
+            this.tabBeforeSettings = this.activeTab === 'settings' ? 'stops' : this.activeTab;
+            this.showTab('settings');
+            window.scrollTo({ top: 0 });
+        });
+        document.getElementById('settingsBack').addEventListener('click', () => {
+            this.showTab(this.tabBeforeSettings);
         });
 
         // Favorite dialog
@@ -419,37 +450,104 @@ const App = {
         const stopList = document.getElementById('stopList');
 
         if (stops.length === 0) {
+            this.expandedStopId = null;
             stopList.innerHTML = '<p class="text-muted text-center">Nenhuma paragem encontrada.</p>';
             return;
         }
 
+        // A stop filtered out of the list loses its expansion
+        if (this.expandedStopId && !stops.some(s => s.id === this.expandedStopId)) this.expandedStopId = null;
+
         const favoriteIds = new Set(Storage.getFavorites().map(s => s.id));
 
-        // Create list group
-        const listHTML = stops.map(stop => `
-            <a href="#" class="list-group-item list-group-item-action" data-stop-id="${stop.id}">
-                <div class="d-flex w-100 justify-content-between align-items-center">
-                    <div>
-                        <h6 class="mb-1">
-                            ${favoriteIds.has(stop.id) ? '<span class="favorite-mark" title="Favorito">★</span> ' : ''}${this.escapeHTML(stop.name)}
-                        </h6>
-                        <small class="text-muted">${this.escapeHTML(stop.nameShort)}</small>
-                    </div>
+        // Same row design as the Linhas tab; actions only on the open row (clicks: setupEventListeners)
+        const listHTML = stops.map(stop => this.stopRowHTML(stop, favoriteIds.has(stop.id))).join('');
+
+        stopList.innerHTML = `
+            ${this.selectedRouteId ? '' : `<p class="small text-muted mb-2">${stops.length} ${stops.length === 1 ? 'paragem' : 'paragens'}</p>`}
+            <div class="list-group">${listHTML}</div>
+        `;
+    },
+
+    STOP_ICON: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="8" rx="1.5"/><path d="M12 11v10M9 21h6"/></svg>',
+
+    /**
+     * One row of the Paragens list
+     * @param {object} stop - Stop group
+     * @param {boolean} isFavorite
+     * @returns {string} - HTML
+     */
+    stopRowHTML(stop, isFavorite) {
+        const id = this.escapeHTML(String(stop.id));
+        const expanded = stop.id === this.expandedStopId;
+        return `
+            <div class="list-group-item line-row stop-row ${expanded ? 'expanded' : ''}" data-stop-item="${id}">
+                <button type="button" class="line-row-main" data-stop-row="${id}" aria-expanded="${expanded}">
+                    <span class="stop-badge">${this.STOP_ICON}</span>
+                    <span class="line-name">${this.escapeHTML(stop.name)}</span>
+                    ${isFavorite ? '<span class="favorite-mark" title="Favorito">★</span>' : ''}
                     <span class="stop-chevron" aria-hidden="true">›</span>
-                </div>
-            </a>
-        `).join('');
+                </button>
+                ${expanded ? this.stopActionsHTML(stop, isFavorite) : ''}
+            </div>
+        `;
+    },
 
-        stopList.innerHTML = `<div class="list-group">${listHTML}</div>`;
+    stopActionsHTML(stop, isFavorite) {
+        const id = this.escapeHTML(String(stop.id));
+        return `
+            <div class="d-flex flex-wrap gap-2 mt-2 line-actions">
+                <button type="button" class="btn btn-sm btn-outline-primary" data-stop-action="open" data-stop-id="${id}">🕒 Ver horários</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" data-stop-action="fav" data-stop-id="${id}" aria-pressed="${isFavorite}">
+                    ${isFavorite ? '★ Remover dos favoritos' : '⭐ Favorito'}
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-stop-action="map" data-stop-id="${id}">🗺️ Mapa</button>
+            </div>
+        `;
+    },
 
-        // Add click handlers
-        stopList.querySelectorAll('.list-group-item').forEach(item => {
-            item.addEventListener('click', (e) => {
-                e.preventDefault();
-                const stopId = item.getAttribute('data-stop-id');
-                this.selectStop(stopId);
-            });
-        });
+    /**
+     * Redraw one row of the Paragens list in place (the list can hold ~2500 rows)
+     * @param {string} stopId - Stop group ID
+     */
+    refreshStopRow(stopId) {
+        const stop = this.groupByStopId.get(stopId);
+        const row = [...document.querySelectorAll('#stopList [data-stop-item]')]
+            .find(el => el.getAttribute('data-stop-item') === String(stopId));
+        if (!stop || !row) return;
+        row.outerHTML = this.stopRowHTML(stop, Storage.isFavorite(stop.id));
+    },
+
+    /**
+     * Clicks in the Paragens list: expand a row, or one of its actions
+     */
+    onStopListClick(e) {
+        const action = e.target.closest('[data-stop-action]');
+        if (action) {
+            const stop = this.groupByStopId.get(action.getAttribute('data-stop-id'));
+            if (!stop) return;
+            const kind = action.getAttribute('data-stop-action');
+            if (kind === 'open') {
+                this.selectStop(stop.id);
+            } else if (kind === 'fav') {
+                Storage.toggleFavorite(stop);
+                this.refreshStopRow(stop.id);
+                this.renderFavorites();
+            } else if (kind === 'map') {
+                this.showTab('map');
+                LiveMap.showStop(stop);
+                window.scrollTo({ top: 0 });
+            }
+            return;
+        }
+
+        const row = e.target.closest('[data-stop-row]');
+        if (!row) return;
+        const stopId = row.getAttribute('data-stop-row');
+        const previous = this.expandedStopId;
+        this.expandedStopId = previous === stopId ? null : stopId;
+        if (previous) this.refreshStopRow(previous);
+        if (this.expandedStopId) this.refreshStopRow(this.expandedStopId);
     },
 
     /**
@@ -714,7 +812,11 @@ const App = {
         BusMap.destroy();
         StopMap.destroy();
 
-        document.getElementById('mainTabs').style.display = '';
+        // Definições: the tab bar stays (no tab highlighted), gear shown as pressed
+        const onSettings = this.activeTab === 'settings';
+        const gear = document.getElementById('settingsBtn');
+        gear.classList.toggle('active', onSettings);
+        gear.setAttribute('aria-pressed', onSettings ? 'true' : 'false');
         document.getElementById('stopDetailView').style.display = 'none';
         Object.entries(this.VIEWS).forEach(([name, view]) => {
             document.getElementById(view.el).style.display = name === this.activeTab ? 'block' : 'none';
@@ -728,6 +830,7 @@ const App = {
 
         // The live map polls: stop it whenever it's off screen
         if (this.activeTab !== 'map') LiveMap.hide();
+        if (this.activeTab !== 'lines') RouteMap.destroy();
 
         const module = this.VIEWS[this.activeTab].module;
         if (module) {
@@ -751,13 +854,15 @@ const App = {
      * Load stop details (routes and schedules)
      */
     async loadStopDetails() {
-        // Switch to detail view
-        document.getElementById('mainTabs').style.display = 'none';
+        // Switch to detail view (the bottom tab bar stays; its tab leaves the stop page)
         Object.values(this.VIEWS).forEach(view => {
             document.getElementById(view.el).style.display = 'none';
         });
         document.getElementById('stopDetailView').style.display = 'block';
+        document.getElementById('settingsBtn').classList.remove('active');
+        document.getElementById('settingsBtn').setAttribute('aria-pressed', 'false');
         LiveMap.hide();
+        RouteMap.destroy();
 
         // Clear any existing refresh interval
         if (this.refreshInterval) {
@@ -777,7 +882,6 @@ const App = {
             <div class="card mb-3">
                 <div class="card-body">
                     <h5 class="card-title">${this.escapeHTML(this.currentStop.name)}</h5>
-                    <p class="card-text text-muted">${this.escapeHTML(this.currentStop.nameShort)}</p>
                     <div class="d-flex flex-wrap gap-2">
                         <button id="favoriteToggle" class="btn btn-sm btn-outline-warning favorite-toggle" aria-pressed="false"></button>
                         <button id="favoriteEdit" class="btn btn-sm btn-outline-secondary" style="display: none;">✏️ Nome e linhas</button>
@@ -933,7 +1037,10 @@ const App = {
         if (!this.currentStop || !this.currentStop.stops || this.currentStop.stops.length < 2) return '';
 
         const destination = this.destinationOf(route.name, route.direction);
-        return destination ? `→ ${destination}` : `Paragem ${route.stop.nameShort}`;
+        if (destination) return `→ ${destination}`;
+        // No destination in the line name: tell the sides apart by position (matches the map tooltips)
+        const side = this.currentStop.stops.findIndex(s => s.id === route.stop.id);
+        return side >= 0 ? `Lado ${side + 1}` : '';
     },
 
     /**
@@ -1050,10 +1157,16 @@ const App = {
                             <div class="arrivals" aria-label="Próximos autocarros">
                                 ${route.liveData.map((live, i) => live.dueInMinutes === 0
                                     ? `<span class="live-countdown now">A chegar</span>`
-                                    : `<span class="live-countdown${i === 0 ? ' next' : ''}">${live.dueInMinutes}<span class="unit">min</span></span>`
+                                    : `<span class="live-countdown${i === 0 ? ' next' : ''}">${live.waiting ? '~' : ''}${live.dueInMinutes}<span class="unit">min</span></span>`
                                 ).join('')}
                             </div>
-                            <div class="arrivals-note"><span class="live-dot" aria-hidden="true"></span>Em tempo real</div>
+                            ${route.liveData[0].waiting ? `
+                                <div class="arrivals-note arrivals-note-waiting">
+                                    Autocarro à espera de partir do início da linha${route.liveData[0].departsAt !== null ? ` (sai às ${this.formatTime(route.liveData[0].departsAt)})` : ''}
+                                </div>
+                            ` : `
+                                <div class="arrivals-note"><span class="live-dot" aria-hidden="true"></span>Em tempo real</div>
+                            `}
                         ` : ''}
 
                         ${passed ? `<p class="route-passed">${this.escapeHTML(passed)}</p>` : ''}
@@ -1135,30 +1248,8 @@ const App = {
         }
         if (trips.length === 0) return Schedule.emptyHTML('Sem viagens hoje a partir desta paragem.');
 
-        // One block per destination, in order of the first trip
-        const groups = [];
-        const byDestination = new Map();
-        trips.forEach(trip => {
-            const heading = trip.destination ? `→ ${trip.destination}` : '';
-            if (!byDestination.has(heading)) {
-                const group = { heading, trips: [] };
-                byDestination.set(heading, group);
-                groups.push(group);
-            }
-
-            const leaves = this.formatTime(trip.atStop);
-            const arrives = trip.arrival !== null && trip.arrival >= trip.atStop ? this.formatTime(trip.arrival) : '';
-            byDestination.get(heading).trips.push({
-                start: trip.atStop,
-                end: arrives ? trip.arrival : null,
-                isActive: trip.isActive,
-                text: arrives ? `${leaves} → ${arrives}` : leaves,
-                label: `Sai desta paragem às ${leaves}` +
-                    (arrives ? ` · chega${trip.destination ? ` a ${trip.destination}` : ''} às ${arrives}` : '')
-            });
-        });
-
-        return Schedule.groupsHTML(groups, 'Horário previsto de hoje: saída desta paragem → chegada ao fim da linha.');
+        return Schedule.groupsHTML(Schedule.stopTripGroups(trips),
+            'Horário previsto de hoje: saída desta paragem → chegada ao fim da linha.');
     },
 
     /**

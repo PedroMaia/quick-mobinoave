@@ -120,10 +120,18 @@ const MaveAPI = {
      * @returns {Promise<object>} - { id, startTime, endTime, direction, isActive,
      *   circulations: [{ sequence, stage: { id, name }, departureTime, arrivalTime }] }
      */
-    async getJourneyDetails(routeId, journeyId) {
-        return await this.fetchAPI(`/routes/${routeId}/journeys/${journeyId}`, {
-            shape: 'false'
-        });
+    async getJourneyDetails(routeId, journeyId, withShape = false) {
+        return await this.fetchAPI(`/routes/${routeId}/journeys/${journeyId}`,
+            withShape ? {} : { shape: 'false' });
+    },
+
+    /**
+     * A line with its overall shape and stops (stops of both directions, in no order)
+     * @param {string} routeId - Route ID
+     * @returns {Promise<object>} - { id, name, shape, stops: [{ stage: { id, name, position } }] }
+     */
+    async getRoute(routeId) {
+        return await this.fetchAPI(`/routes/${routeId}`);
     },
 
     /**
@@ -156,7 +164,8 @@ const MaveAPI = {
      * (used by the stop page, the alerts and the bus map)
      * @param {string} routeId - Route ID
      * @param {string} stopId - Stop ID (matches circulations[].stage.id)
-     * @returns {Promise<Array>} - [{ vehicleId, dueInMinutes, position, shape, color, stopSequence, currentStopSequence }]
+     * @returns {Promise<Array>} - [{ vehicleId, dueInMinutes, waiting, departsAt, position, shape, color, stopSequence, currentStopSequence }]
+     *   waiting: bus still at the start of the line (dueInMinutes from the timetable); departsAt: its start time
      */
     async getArrivals(routeId, stopId) {
         const result = await this.getArrivalsAtStops(routeId, [stopId]);
@@ -217,9 +226,23 @@ const MaveAPI = {
                     return;
                 }
 
+                // A bus still waiting at the start of the line: the API's dueInMinutes is only the
+                // travel time from there (it stays frozen until departure). Use the timetable instead.
+                const journey = vehicle.journey;
+                const notLeft = (typeof journey.startTime === 'number' && nowSeconds < journey.startTime) ||
+                    (vehicle.status === 'idleAt' && (vehicle.currentStopSequence || 0) <= 1);
+                let dueInMinutes = circ.dueInMinutes;
+                let waiting = false;
+                if (notLeft && typeof circ.departureTime === 'number') {
+                    dueInMinutes = Math.max(circ.dueInMinutes, Math.ceil((circ.departureTime - nowSeconds) / 60));
+                    waiting = true;
+                }
+
                 arrivals.push({
                     vehicleId: vehicle.id,
-                    dueInMinutes: circ.dueInMinutes,
+                    dueInMinutes,
+                    waiting,
+                    departsAt: waiting && typeof journey.startTime === 'number' ? journey.startTime : null,
                     position: vehicle.position,
                     shape: vehicle.journey.shape || null,
                     color: vehicle.route && vehicle.route.color,

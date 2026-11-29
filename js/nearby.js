@@ -30,6 +30,9 @@ const Nearby = {
     accuracyCircle: null,
     userMarker: null,
     stopsLayer: null,
+    stopMarkers: new Map(), // stopId -> marker (stops in the radius)
+    selectedStopId: null,   // Stop tapped on the map: the list shows only it
+    SELECTED_RING: '#0b5b75',
 
     /**
      * Called every time the tab becomes visible
@@ -65,6 +68,7 @@ const Nearby = {
             // Debounce the heavier list/map re-render while dragging
             clearTimeout(this.renderTimer);
             this.renderTimer = setTimeout(() => {
+                this.selectedStopId = null;
                 this.fitMode = 'radius';
                 this.visibleCount = this.PAGE_SIZE;
                 this.render();
@@ -85,6 +89,10 @@ const Nearby = {
             if (e.target.closest('#nearbyMoreBtn')) {
                 this.visibleCount += this.PAGE_SIZE;
                 this.renderList(this.countInRadius());
+                return;
+            }
+            if (e.target.closest('#nearbyShowAll')) {
+                this.selectMapStop(null);
                 return;
             }
             this.handleStopClick(e);
@@ -301,6 +309,7 @@ const Nearby = {
 
         result.sort((a, b) => a.dist - b.dist);
         this.sortedStops = result;
+        this.selectedStopId = null; // New position: back to the full list
     },
 
     /**
@@ -325,11 +334,66 @@ const Nearby = {
         if (!this.position) return;
 
         const total = this.countInRadius();
-        document.getElementById('nearbyCount').textContent =
-            `${total} ${total === 1 ? 'paragem encontrada' : 'paragens encontradas'}`;
-
         this.renderList(total);
         this.renderMap();
+    },
+
+    /**
+     * "N paragens encontradas", or "1 de N paragens" while a map stop is selected
+     */
+    renderCount(total) {
+        document.getElementById('nearbyCount').textContent = this.selectedStopId
+            ? `1 de ${total} ${total === 1 ? 'paragem' : 'paragens'}`
+            : `${total} ${total === 1 ? 'paragem encontrada' : 'paragens encontradas'}`;
+    },
+
+    /**
+     * The selected stop's entry, if it is still inside the radius
+     */
+    selectedEntry(total) {
+        if (!this.selectedStopId) return null;
+        for (let i = 0; i < total; i++) {
+            if (this.sortedStops[i].stop.id === this.selectedStopId) return this.sortedStops[i];
+        }
+        return null;
+    },
+
+    /**
+     * Tap on a stop of the map: show only it in the list (same stop again, or null: show all)
+     * @param {string|null} stopId
+     */
+    selectMapStop(stopId) {
+        const previous = this.selectedStopId;
+        this.selectedStopId = stopId && stopId !== previous ? stopId : null;
+
+        // Restyle only the two markers involved: no re-render, so the map doesn't move
+        if (previous) this.styleMarker(previous);
+        if (this.selectedStopId) this.styleMarker(this.selectedStopId);
+
+        this.renderList(this.countInRadius());
+        if (this.selectedStopId) {
+            document.getElementById('nearbyCount').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    },
+
+    /**
+     * @param {string} stopId
+     * @param {Set<string>} favoriteIds - Optional: read once per map render
+     */
+    markerStyle(stopId, favoriteIds = null) {
+        const isFavorite = favoriteIds ? favoriteIds.has(stopId) : Storage.isFavorite(stopId);
+        const fill = isFavorite ? '#f5b301' : '#198754';
+        return stopId === this.selectedStopId
+            ? { radius: 10, color: this.SELECTED_RING, weight: 3, fillColor: fill, fillOpacity: 1 }
+            : { radius: 6, color: '#fff', weight: 2, fillColor: fill, fillOpacity: 1 };
+    },
+
+    styleMarker(stopId) {
+        const marker = this.stopMarkers.get(stopId);
+        if (!marker) return;
+        marker.setStyle(this.markerStyle(stopId));
+        if (marker.setRadius) marker.setRadius(this.markerStyle(stopId).radius);
+        if (stopId === this.selectedStopId) marker.bringToFront();
     },
 
     /**
@@ -340,21 +404,27 @@ const Nearby = {
         const list = document.getElementById('nearbyList');
 
         if (total === 0) {
+            this.selectedStopId = null;
+            this.renderCount(total);
             list.innerHTML = '<p class="text-muted text-center">Nenhuma paragem neste raio. Experimente aumentar o raio.</p>';
             return;
         }
 
         const favoriteIds = new Set(Storage.getFavorites().map(s => s.id));
-        const shown = this.sortedStops.slice(0, Math.min(total, this.visibleCount));
+
+        // A stop tapped on the map: only that one (it may have left the radius meanwhile)
+        const selected = this.selectedEntry(total);
+        if (this.selectedStopId && !selected) this.selectedStopId = null;
+        this.renderCount(total);
+        const shown = selected ? [selected] : this.sortedStops.slice(0, Math.min(total, this.visibleCount));
 
         const rowsHTML = shown.map(({ stop, dist }) => `
             <a href="#" class="list-group-item list-group-item-action" data-stop-id="${App.escapeHTML(stop.id)}">
                 <div class="d-flex w-100 justify-content-between align-items-center">
                     <div>
-                        <h6 class="mb-1">
+                        <h6 class="mb-0">
                             ${favoriteIds.has(stop.id) ? '<span class="favorite-mark" title="Favorito">★</span> ' : ''}${App.escapeHTML(stop.name)}
                         </h6>
-                        <small class="text-muted">${App.escapeHTML(stop.nameShort)}</small>
                     </div>
                     <div class="text-end flex-shrink-0 ms-2">
                         <span class="distance-badge">${Geo.formatDistance(dist)}</span>
@@ -363,6 +433,17 @@ const Nearby = {
                 </div>
             </a>
         `).join('');
+
+        if (selected) {
+            list.innerHTML = `
+                <div class="nearby-selected-head mb-2">
+                    <span>Paragem selecionada no mapa</span>
+                    <button type="button" id="nearbyShowAll" class="btn btn-sm btn-outline-secondary">✕ Mostrar todas</button>
+                </div>
+                <div class="list-group">${rowsHTML}</div>
+            `;
+            return;
+        }
 
         const remaining = total - shown.length;
         list.innerHTML = `
@@ -412,12 +493,6 @@ const Nearby = {
 
         this.stopsLayer = L.layerGroup().addTo(this.map);
 
-        // "Ver horários" link inside a stop popup
-        this.map.on('popupopen', (e) => {
-            const link = e.popup.getElement().querySelector('[data-stop-id]');
-            if (link) link.addEventListener('click', (ev) => this.handleStopClick(ev));
-        });
-
         // Own pane + canvas so stop re-renders (shared canvas, painted in add order) never cover the dot
         this.map.createPane('userPane');
         this.map.getPane('userPane').style.zIndex = 450;
@@ -454,28 +529,24 @@ const Nearby = {
     renderMap() {
         if (!this.map) return;
 
-        const favoriteIds = new Set(Storage.getFavorites().map(s => s.id));
         const total = this.countInRadius();
+        const favoriteIds = new Set(Storage.getFavorites().map(s => s.id));
 
         this.radiusCircle.setRadius(this.radius);
         this.stopsLayer.clearLayers();
+        this.stopMarkers = new Map();
 
+        // Tapping a stop selects it: the list below then shows only that stop
         for (let i = 0; i < total; i++) {
             const { stop, dist } = this.sortedStops[i];
-            const isFavorite = favoriteIds.has(stop.id);
 
-            L.circleMarker([stop.position.lat, stop.position.lon], {
-                radius: 6,
-                color: '#fff',
-                weight: 2,
-                fillColor: isFavorite ? '#f5b301' : '#198754',
-                fillOpacity: 1
-            }).bindPopup(`
-                <strong>${App.escapeHTML(stop.name)}</strong><br>
-                <small class="text-muted">${Geo.formatDistance(dist)} • ~${Geo.walkMinutes(dist)} min a pé</small><br>
-                <a href="#" data-stop-id="${App.escapeHTML(stop.id)}">Ver horários →</a>
-            `).addTo(this.stopsLayer);
+            const marker = L.circleMarker([stop.position.lat, stop.position.lon], this.markerStyle(stop.id, favoriteIds))
+                .bindTooltip(`${App.escapeHTML(stop.name)} · ${Geo.formatDistance(dist)}`)
+                .on('click', () => this.selectMapStop(stop.id))
+                .addTo(this.stopsLayer);
+            this.stopMarkers.set(stop.id, marker);
         }
+        if (this.selectedStopId) this.styleMarker(this.selectedStopId); // Bring it to the front
 
         this.fitToRadius();
     },

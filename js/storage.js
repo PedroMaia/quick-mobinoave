@@ -14,7 +14,7 @@ const Storage = {
     MAP_VIEWS_KEY: 'mave_map_views', // Saved line sets for the Mapa tab
     MAX_MAP_VIEWS: 10,
     // Every localStorage key the app uses (for "Limpar todos os dados")
-    APP_KEYS: ['mave_favorites', 'mave_alerts', 'mave_alert_minutes', 'mave_alert_sound', 'mave_nearby_radius', 'mave_nearby_manual', 'mave_install_dismissed', 'mave_map_views'],
+    APP_KEYS: ['mave_favorites', 'mave_alerts', 'mave_alert_minutes', 'mave_alert_sound', 'mave_nearby_radius', 'mave_nearby_manual', 'mave_install_dismissed', 'mave_map_views', 'mave_timetable_route'],
 
     /**
      * Get favorite stops
