@@ -20,6 +20,7 @@ const App = {
     favoriteRouteFilter: null, // Lines to show when the stop was opened from a filtered favorite
     showAllRoutes: false,      // "Mostrar todas as linhas" pressed on a filtered favorite
     favoriteEditor: null,      // { stopId, onSave } while the favorite dialog is open
+    openTrips: new Set(),      // Route card keys whose "Viagens de hoje" panel is open
 
     // Main tabs -> view element and the module that drives it
     VIEWS: {
@@ -116,7 +117,17 @@ const App = {
             if (!route) return;
 
             const action = btn.getAttribute('data-action');
-            if (action === 'alert') {
+            if (action === 'trips') {
+                if (this.openTrips.has(route.key)) {
+                    this.openTrips.delete(route.key);
+                    this.renderRoutes(this.currentRoutes);
+                } else {
+                    this.openTrips.add(route.key);
+                    this.loadTrips(route);
+                }
+            } else if (action === 'trips-retry') {
+                this.loadTrips(route, true);
+            } else if (action === 'alert') {
                 Alerts.openDialog(route, route.stop);
             } else if (action === 'line-map') {
                 // Bus already passed this stop: show the whole line on the Mapa tab
@@ -756,6 +767,7 @@ const App = {
         BusMap.destroy();
         StopMap.destroy();
         this.currentRoutes = [];
+        this.openTrips.clear();
         // Drop the previous stop's cards so their buttons can't act on the new stop
         document.getElementById('routesList').innerHTML = '';
 
@@ -1021,6 +1033,7 @@ const App = {
             const direction = this.directionLabel(route);
             const passed = this.passedLabel(route);
             const key = this.escapeHTML(route.key);
+            const tripsOpen = this.openTrips.has(route.key);
 
             return `
                 <div class="card mb-3 route-card">
@@ -1062,7 +1075,9 @@ const App = {
                             ` : passed ? `
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-action="line-map" data-key="${key}">Ver no mapa</button>
                             ` : ''}
+                            <button type="button" class="btn btn-sm btn-outline-secondary ${tripsOpen ? 'active' : ''}" data-action="trips" data-key="${key}" aria-expanded="${tripsOpen}">🕒 Viagens de hoje</button>
                         </div>
+                        ${tripsOpen ? this.tripsHTML(route) : ''}
                     </div>
                 </div>
             `;
@@ -1075,6 +1090,75 @@ const App = {
             ${toggleHTML}
         `;
         this.updateAlertButtons();
+    },
+
+    /**
+     * Load today's trips of a line from its side of the stop, then redraw the cards
+     * @param {object} route - Route card (from loadGroupRoutes)
+     * @param {boolean} force - Ignore the cache (retry)
+     */
+    async loadTrips(route, force = false) {
+        const stop = this.currentStop;
+        const request = Schedule.stopTrips(route.id, route.stop.id, force);
+        this.renderRoutes(this.currentRoutes); // Show the panel (spinner or cached trips)
+        try {
+            await request;
+        } catch (error) {
+            console.error(`Error loading trips of line ${route.id}:`, error);
+        }
+
+        // Another stop was opened meanwhile, or the panel was closed
+        if (stop !== this.currentStop || document.getElementById('stopDetailView').style.display === 'none') return;
+        if (!this.openTrips.has(route.key)) return;
+        this.renderRoutes(this.currentRoutes);
+    },
+
+    /**
+     * "Viagens de hoje" panel: trips leaving this stop, with their arrival at the end of the line
+     * @param {object} route - Route card
+     * @returns {string} - HTML
+     */
+    tripsHTML(route) {
+        const routeId = String(route.id);
+        const stopId = String(route.stop.id);
+        const cacheKey = Schedule.stopKey(routeId, stopId);
+        const trips = Schedule.cachedStopTrips(routeId, stopId);
+
+        if (!trips && !Schedule.isLoading(cacheKey) && Schedule.hasFailed(cacheKey)) {
+            return Schedule.errorHTML('Não foi possível carregar as viagens.',
+                `data-action="trips-retry" data-key="${this.escapeHTML(route.key)}"`);
+        }
+        if (!trips) {
+            // Cache went stale while the panel stayed open: reload it
+            if (!Schedule.isLoading(cacheKey)) setTimeout(() => this.loadTrips(route), 0);
+            return Schedule.loadingHTML('A carregar viagens...');
+        }
+        if (trips.length === 0) return Schedule.emptyHTML('Sem viagens hoje a partir desta paragem.');
+
+        // One block per destination, in order of the first trip
+        const groups = [];
+        const byDestination = new Map();
+        trips.forEach(trip => {
+            const heading = trip.destination ? `→ ${trip.destination}` : '';
+            if (!byDestination.has(heading)) {
+                const group = { heading, trips: [] };
+                byDestination.set(heading, group);
+                groups.push(group);
+            }
+
+            const leaves = this.formatTime(trip.atStop);
+            const arrives = trip.arrival !== null && trip.arrival >= trip.atStop ? this.formatTime(trip.arrival) : '';
+            byDestination.get(heading).trips.push({
+                start: trip.atStop,
+                end: arrives ? trip.arrival : null,
+                isActive: trip.isActive,
+                text: arrives ? `${leaves} → ${arrives}` : leaves,
+                label: `Sai desta paragem às ${leaves}` +
+                    (arrives ? ` · chega${trip.destination ? ` a ${trip.destination}` : ''} às ${arrives}` : '')
+            });
+        });
+
+        return Schedule.groupsHTML(groups, 'Horário previsto de hoje: saída desta paragem → chegada ao fim da linha.');
     },
 
     /**

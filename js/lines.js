@@ -5,13 +5,14 @@
 const Lines = {
     initialized: false,
     expandedId: null,    // Line whose actions are open
+    scheduleOpenId: null, // Line whose "Horário de hoje" panel is open (data in Schedule)
 
     /**
      * Called every time the tab becomes visible
      */
     show() {
         if (!this.initialized) this.init();
-        this.render();
+        this.render(); // An open, stale schedule reloads itself (scheduleHTML)
     },
 
     init() {
@@ -23,7 +24,12 @@ const Lines = {
             const action = e.target.closest('[data-line-action]');
             if (action) {
                 const routeId = action.getAttribute('data-route-id');
-                if (action.getAttribute('data-line-action') === 'stops') {
+                const kind = action.getAttribute('data-line-action');
+                if (kind === 'schedule') {
+                    this.toggleSchedule(routeId);
+                } else if (kind === 'schedule-retry') {
+                    this.loadJourneys(routeId, true);
+                } else if (kind === 'stops') {
                     App.showRouteStops(routeId);
                 } else {
                     App.showTab('map');
@@ -36,6 +42,7 @@ const Lines = {
             if (row) {
                 const routeId = row.getAttribute('data-line-row');
                 this.expandedId = this.expandedId === routeId ? null : routeId;
+                if (this.scheduleOpenId !== this.expandedId) this.scheduleOpenId = null;
                 this.render();
             }
         });
@@ -83,13 +90,85 @@ const Lines = {
                                 <div class="d-flex flex-wrap gap-2 mt-2 line-actions">
                                     <button type="button" class="btn btn-sm btn-outline-primary" data-line-action="stops" data-route-id="${App.escapeHTML(id)}">🚏 Paragens da linha</button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" data-line-action="map" data-route-id="${App.escapeHTML(id)}">🗺️ Autocarros no mapa</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ${this.scheduleOpenId === id ? 'active' : ''}" data-line-action="schedule" data-route-id="${App.escapeHTML(id)}" aria-expanded="${this.scheduleOpenId === id}">🕒 Horário de hoje</button>
                                 </div>
+                                ${this.scheduleOpenId === id ? this.scheduleHTML(route) : ''}
                             ` : ''}
                         </div>
                     `;
                 }).join('')}
             </div>
         `;
+    },
+
+    toggleSchedule(routeId) {
+        this.scheduleOpenId = this.scheduleOpenId === routeId ? null : routeId;
+        this.render();
+        if (this.scheduleOpenId) this.loadJourneys(routeId);
+    },
+
+    /**
+     * Fetch today's trips of a line (cached for a few minutes)
+     * @param {string} routeId
+     * @param {boolean} force - Ignore the cache (retry)
+     */
+    async loadJourneys(routeId, force = false) {
+        if (!force && Schedule.cachedJourneys(routeId)) return;
+
+        const request = Schedule.journeys(routeId, force);
+        this.render(); // Show the spinner
+        try {
+            await request;
+        } catch (error) {
+            console.error(`Error loading journeys of line ${routeId}:`, error);
+        }
+        if (this.scheduleOpenId === routeId) this.render();
+    },
+
+    /**
+     * "Horário de hoje" panel: every trip of today, grouped by direction
+     * @param {object} route
+     * @returns {string} - HTML
+     */
+    scheduleHTML(route) {
+        const id = String(route.id);
+        const journeys = Schedule.cachedJourneys(id);
+
+        if (!journeys && !Schedule.isLoading(id) && Schedule.hasFailed(id)) {
+            return Schedule.errorHTML('Não foi possível carregar o horário.',
+                `data-line-action="schedule-retry" data-route-id="${App.escapeHTML(id)}"`);
+        }
+        if (!journeys) {
+            // Cache went stale while the panel stayed open: reload it
+            if (!Schedule.isLoading(id)) setTimeout(() => this.loadJourneys(id), 0);
+            return Schedule.loadingHTML('A carregar horário...');
+        }
+        if (journeys.length === 0) return Schedule.emptyHTML('Sem partidas hoje.');
+
+        const directions = [...new Set(journeys.map(j => j.direction))]
+            .sort((a, b) => (a ?? 2) - (b ?? 2));
+
+        const groups = directions.map(dir => {
+            const destination = App.destinationOf(route.name, dir);
+            let heading = '';
+            if (destination) heading = `→ ${destination}`;
+            else if (directions.length > 1) heading = dir === 1 ? 'Sentido volta' : 'Sentido ida';
+
+            const trips = journeys.filter(j => j.direction === dir).map(j => {
+                const start = App.formatTime(j.startTime);
+                const hasEnd = typeof j.endTime === 'number' && j.endTime > j.startTime;
+                return {
+                    start: j.startTime,
+                    end: hasEnd ? j.endTime : null,
+                    isActive: j.isActive,
+                    text: start,
+                    label: `Parte ${start}${hasEnd ? ` · chega ${App.formatTime(j.endTime)}` : ''}`
+                };
+            });
+            return { heading, trips };
+        });
+
+        return Schedule.groupsHTML(groups, 'Horas de partida do início da linha. Horário de hoje.');
     },
 
     renderError(list) {

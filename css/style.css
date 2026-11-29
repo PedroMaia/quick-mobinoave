@@ -572,6 +572,83 @@ body {
     background-color: var(--ave-tint);
 }
 
+/* Today's schedule of a line */
+.line-schedule {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-ctl);
+}
+
+.line-schedule h6 {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 0.4rem;
+}
+
+.line-schedule h6:not(:first-child) {
+    margin-top: 0.75rem;
+}
+
+.schedule-times {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.schedule-time {
+    border: 1px solid var(--rule);
+    border-radius: var(--r-sign);
+    padding: 0.1rem 0.45rem;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    background-color: var(--surface);
+}
+
+.schedule-time.past {
+    color: var(--ink-soft);
+    background-color: var(--paper);
+    text-decoration: line-through;
+    opacity: 0.7;
+}
+
+.schedule-time.running {
+    border-color: var(--live);
+    color: var(--live);
+    font-weight: 700;
+}
+
+.schedule-time.next {
+    background-color: var(--signal);
+    border-color: var(--signal);
+    color: var(--signal-ink);
+    font-weight: 700;
+}
+
+.schedule-note {
+    font-size: 0.75rem;
+    color: var(--ink-soft);
+    margin: 0.6rem 0 0;
+}
+
+/* Stop page: "Viagens de hoje" (leaves → arrives chips) */
+.route-card .line-schedule {
+    background-color: var(--paper);
+}
+
+.route-card .schedule-time {
+    white-space: nowrap;
+}
+
+.route-actions .btn.active {
+    background-color: var(--ave-tint);
+    border-color: var(--ave);
+    color: var(--ave);
+}
+
 /* ---------- Favorites with a line filter ---------- */
 .favorite-line-badge {
     font-size: 0.7rem;
@@ -950,4 +1027,123 @@ html {
 .bus-marker.following {
     border-width: 4px;
     box-shadow: 0 0 0 4px var(--signal), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* Bus popup on the "Mapa" tab: line header, next stop, delay, vehicle */
+.bus-popup .leaflet-popup-content-wrapper {
+    padding: 0;
+    overflow: hidden;
+    border-radius: 16px;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+}
+
+.bus-popup .leaflet-popup-tip {
+    background: var(--bs-body-bg);
+}
+
+.bus-popup .leaflet-popup-content {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.35;
+}
+
+.bus-popup a.leaflet-popup-close-button {
+    top: 8px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+    font-size: 26px;
+    line-height: 26px;
+    color: #fff;
+    text-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+}
+
+.bus-popup-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 2.6rem 0.75rem 0.9rem;
+    font-weight: 700;
+    font-size: 1.1rem;
+}
+
+.bus-popup-line {
+    flex-shrink: 0;
+    padding: 0.1rem 0.5rem;
+    border-radius: 8px;
+    font-weight: 700;
+}
+
+.bus-popup-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bus-popup-body {
+    padding: 0.7rem 0.9rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.bus-popup-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.15rem 0;
+}
+
+.bus-popup-row svg {
+    flex-shrink: 0;
+    width: 1.05em;
+    height: 1.05em;
+    margin-top: 0.15em;
+    color: var(--bs-primary);
+}
+
+.bus-delay-late {
+    color: #b02a37;
+    font-weight: 700;
+}
+
+.bus-delay-early {
+    color: #b35c00;
+    font-weight: 700;
+}
+
+.bus-delay-on-time {
+    color: #146c43;
+    font-weight: 700;
+}
+
+[data-bs-theme="dark"] .bus-delay-late { color: #f1828d; }
+[data-bs-theme="dark"] .bus-delay-early { color: #ffb366; }
+[data-bs-theme="dark"] .bus-delay-on-time { color: #75b798; }
+
+.bus-popup-row.bus-delay-late svg,
+.bus-popup-row.bus-delay-early svg,
+.bus-popup-row.bus-delay-on-time svg {
+    color: currentColor;
+}
+
+.bus-popup-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.9rem;
+}
+
+.bus-popup-link {
+    font-size: 0.9rem;
+}
+
+.bus-popup-foot .btn {
+    margin-left: auto;
+}
+
+.bus-popup-following {
+    margin-left: auto;
+    font-size: 0.9rem;
+    color: var(--bs-secondary-color);
 }

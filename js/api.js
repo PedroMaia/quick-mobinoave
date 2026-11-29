@@ -102,6 +102,31 @@ const MaveAPI = {
     },
 
     /**
+     * Today's scheduled trips of a line (the API only serves the current day)
+     * @param {string} routeId - Route ID
+     * @returns {Promise<Array>} - [{ id, startTime, endTime (seconds since midnight), direction, isActive }], earliest first
+     */
+    async getRouteJourneys(routeId) {
+        const journeys = await this.fetchAPI(`/routes/${routeId}/journeys`);
+        return (Array.isArray(journeys) ? journeys : [])
+            .filter(j => typeof j.startTime === 'number')
+            .sort((a, b) => a.startTime - b.startTime);
+    },
+
+    /**
+     * One trip of a line with its time at every stop
+     * @param {string} routeId - Route ID
+     * @param {string} journeyId - Journey ID (from getRouteJourneys)
+     * @returns {Promise<object>} - { id, startTime, endTime, direction, isActive,
+     *   circulations: [{ sequence, stage: { id, name }, departureTime, arrivalTime }] }
+     */
+    async getJourneyDetails(routeId, journeyId) {
+        return await this.fetchAPI(`/routes/${routeId}/journeys/${journeyId}`, {
+            shape: 'false'
+        });
+    },
+
+    /**
      * Get live vehicle positions
      * @param {string} routeId - Optional: filter by route ID
      * @returns {Promise<Array>} - Array of vehicle location objects

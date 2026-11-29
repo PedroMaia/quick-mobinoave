@@ -31,6 +31,8 @@ const LiveMap = {
     followPaused: false,      // User moved the map: stop centring until "Centrar"
     followInfo: null,         // Vehicle details of the followed bus (journey, next stop)
     followEnded: false,       // Followed bus left the network (trip ended)
+    details: new Map(),       // vehicleId -> { data, at }: /locations/{id} for open popups
+    ON_TIME_SECONDS: 60,      // |delay| under this counts as on time
 
     /**
      * Called every time the tab becomes visible
@@ -190,6 +192,13 @@ const LiveMap = {
             const vehicles = await MaveAPI.getLocations();
             this.vehicles = vehicles.filter(v => v.position && v.position.lat && v.position.lon);
 
+            // Forget details of buses that left; reload the one whose popup is open
+            const ids = new Set(this.vehicles.map(v => v.id));
+            [...this.details.keys()].forEach(id => { if (!ids.has(id)) this.details.delete(id); });
+            this.markers.forEach((marker, id) => {
+                if (ids.has(id) && marker.isPopupOpen()) this.loadDetails(id, true);
+            });
+
             if (this.followId) {
                 if (this.vehicles.some(v => v.id === this.followId)) {
                     await this.loadFollowInfo();
@@ -307,7 +316,10 @@ const LiveMap = {
             let marker = this.markers.get(vehicle.id);
 
             if (!marker) {
-                marker = L.marker(latLng).bindPopup('').addTo(this.map);
+                marker = L.marker(latLng)
+                    .bindPopup('', { className: 'bus-popup', minWidth: 240, maxWidth: 300, autoPanPadding: [20, 20] })
+                    .addTo(this.map);
+                marker.on('popupopen', () => this.loadDetails(vehicle.id));
                 this.markers.set(vehicle.id, marker);
             } else {
                 marker.setLatLng(latLng);
@@ -348,21 +360,113 @@ const LiveMap = {
         this.renderStatus(seen.size);
     },
 
-    popupHTML(vehicle, route) {
-        const id = App.escapeHTML(String(vehicle.id));
-        const followBtn = vehicle.id === this.followId
-            ? '<div class="small text-muted mt-2">A seguir este autocarro</div>'
-            : `<button type="button" class="btn btn-sm btn-primary mt-2" data-follow="${id}">Seguir este autocarro</button>`;
+    /**
+     * Load a bus's trip details (next stop, fleet number) and refresh its popup
+     * @param {string} vehicleId
+     * @param {boolean} force - Reload even if the cached details are recent
+     */
+    async loadDetails(vehicleId, force = false) {
+        const cached = this.details.get(vehicleId);
+        if (!force && cached && Date.now() - cached.at < this.REFRESH_MS) return;
 
-        if (!route) {
-            return `<strong>Autocarro</strong><div class="small text-muted">A identificar a linha…</div>${followBtn}`;
+        try {
+            const data = await MaveAPI.getVehicleDetails(vehicleId);
+            this.details.set(vehicleId, { data, at: Date.now() });
+        } catch (error) {
+            // Keep the last details; the popup still shows line and delay
+            console.error(`Error loading vehicle ${vehicleId}:`, error);
+            return;
         }
 
+        const marker = this.markers.get(vehicleId);
+        const vehicle = this.vehicles.find(v => v.id === vehicleId);
+        if (marker && vehicle) marker.setPopupContent(this.popupHTML(vehicle, this.routeOf(vehicle)));
+    },
+
+    /**
+     * Schedule deviation of a bus from /locations (delay in seconds, > 0 = late)
+     * @returns {{ cls: string, text: string }|null}
+     */
+    delayInfo(vehicle) {
+        const delay = Number(vehicle.delay);
+        if (vehicle.delay === undefined || vehicle.delay === null || !Number.isFinite(delay)) {
+            return vehicle.status === 'ontime' ? { cls: 'on-time', text: 'A horas' } : null;
+        }
+        if (Math.abs(delay) < this.ON_TIME_SECONDS) return { cls: 'on-time', text: 'A horas' };
+
+        const total = Math.round(Math.abs(delay));
+        const min = Math.floor(total / 60);
+        const sec = total % 60;
+        const amount = `${min} min.${sec ? ` ${sec} seg.` : ''}`;
+        return delay > 0
+            ? { cls: 'late', text: `${amount} atrasado` }
+            : { cls: 'early', text: `${amount} adiantado` };
+    },
+
+    /**
+     * Black or white text, whichever reads better on a line colour
+     * @param {string} hex - "RRGGBB"
+     */
+    textOn(hex) {
+        const n = parseInt(hex, 16);
+        if (!/^[0-9a-f]{6}$/i.test(hex) || Number.isNaN(n)) return '#fff';
+        const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
+        return (0.299 * r + 0.587 * g + 0.114 * b) > 170 ? '#212529' : '#fff';
+    },
+
+    ICONS: {
+        flag: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 15V1.5M3 2h8.5l-1.5 3 1.5 3H3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+        clock: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+        bus: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="1.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 7.5h11M5 12.5v2M11 12.5v2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="10" r=".9" fill="currentColor"/><circle cx="10.5" cy="10" r=".9" fill="currentColor"/></svg>'
+    },
+
+    popupHTML(vehicle, route) {
+        const esc = App.escapeHTML;
+        const id = esc(String(vehicle.id));
+        const color = (route && route.color) || vehicle.color || this.UNKNOWN_COLOR;
+        const textColor = this.textOn(color);
+        const cached = this.details.get(vehicle.id);
+        const info = cached && cached.data;
+        const journey = info && info.journey;
+
+        const destination = route && journey ? App.destinationOf(route.name, journey.direction) : '';
+        const title = destination || (route ? route.name : 'A identificar a linha…');
+
+        let nextStop = 'A carregar…';
+        if (journey && journey.circulations) {
+            const next = journey.circulations.find(c => c.dueInMinutes !== undefined && c.stage);
+            nextStop = next
+                ? `${App.titleCase(next.stage.name)}${next.dueInMinutes > 0 ? ` · ${next.dueInMinutes} min` : ''}`
+                : 'Fim da viagem';
+        } else if (cached) {
+            nextStop = '—';
+        }
+
+        const delay = this.delayInfo(vehicle);
+        const fleet = info && info.fleetId ? `Veículo nº ${info.fleetId}` : 'Veículo';
+        const plate = info && info.licensePlate ? ` · ${info.licensePlate}` : '';
+
+        const followBtn = vehicle.id === this.followId
+            ? '<span class="bus-popup-following">A seguir</span>'
+            : `<button type="button" class="btn btn-sm btn-primary" data-follow="${id}">Seguir</button>`;
+        const stopsLink = route
+            ? `<a href="#" class="bus-popup-link" data-line-stops="${esc(String(route.id))}">Ver paragens →</a>`
+            : '';
+
         return `
-            <span class="badge" style="background-color: #${App.escapeHTML(route.color || this.UNKNOWN_COLOR)}">${App.escapeHTML(route.nameShort)}</span>
-            <div class="small mt-1">${App.escapeHTML(route.name)}</div>
-            <a href="#" class="small" data-line-stops="${App.escapeHTML(String(route.id))}">Ver paragens da linha →</a>
-            <div>${followBtn}</div>
+            <div class="bus-popup-head" style="background-color: #${esc(color)}; color: ${textColor}">
+                <span class="bus-popup-line" style="background-color: ${textColor}; color: #${esc(color)}">${esc(route ? route.nameShort : '?')}</span>
+                <span class="bus-popup-title">${esc(title)}</span>
+            </div>
+            <div class="bus-popup-body">
+                <div class="bus-popup-row">${this.ICONS.flag}<span>Próxima: ${esc(nextStop)}</span></div>
+                ${delay ? `<div class="bus-popup-row bus-delay-${delay.cls}">${this.ICONS.clock}<span>${esc(delay.text)}</span></div>` : ''}
+                <div class="bus-popup-row">${this.ICONS.bus}<span>${esc(fleet + plate)}</span></div>
+            </div>
+            <div class="bus-popup-foot">
+                ${stopsLink}
+                ${followBtn}
+            </div>
         `;
     },
 
