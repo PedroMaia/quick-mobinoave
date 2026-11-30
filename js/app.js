@@ -15,13 +15,16 @@ const App = {
     currentStop: null,   // Currently selected stop
     currentRoutes: [],   // Routes (with live data) shown in the stop page
     refreshInterval: null, // Auto-refresh interval ID
-    activeTab: 'map',    // Key of VIEWS (the app opens on the Mapa tab)
+    activeTab: 'stops',  // Key of VIEWS (the app opens on the Paragens tab)
     tabBeforeSettings: 'stops', // Where "← Voltar" in Definições goes back to
     stopsReady: null,    // Promise for the initial stops load (used by Nearby)
     favoriteRouteFilter: null, // Lines to show when the stop was opened from a filtered favorite
     showAllRoutes: false,      // "Mostrar todas as linhas" pressed on a filtered favorite
     favoriteEditor: null,      // { stopId, onSave } while the favorite dialog is open
     openTrips: new Set(),      // Route card keys whose "Viagens de hoje" panel is open
+    ROUTE_SORT_KEY: 'mave_stop_sort',
+    ROUTE_SORTS: ['next', 'line', 'live'], // Next bus first, line number, only live buses
+    routeSort: 'next',
 
     // Main tabs -> view element and the module that drives it
     VIEWS: {
@@ -52,7 +55,7 @@ const App = {
         this.stopsReady = this.loadStops();
         await Promise.all([this.stopsReady, this.loadRoutes()]);
 
-        // Show the start tab (Mapa)
+        // Show the start tab (Paragens)
         this.showStopListView();
 
         // Deep link from a notification: ?stop=<id>
@@ -85,16 +88,24 @@ const App = {
      * Set up event listeners
      */
     setupEventListeners() {
-        // Back button
-        const backButton = document.getElementById('backButton');
-        backButton.addEventListener('click', () => {
-            this.showStopListView();
+        // Sort menu of the stop page
+        this.routeSort = this.loadRouteSort();
+        this.updateSortMenu();
+        document.getElementById('routesSortMenu').addEventListener('click', (e) => {
+            const item = e.target.closest('[data-sort]');
+            if (item) this.setRouteSort(item.getAttribute('data-sort'));
         });
+
 
         // Route card buttons: alert and live map
         document.getElementById('routesList').addEventListener('click', (e) => {
             const btn = e.target.closest('[data-action]');
             if (!btn) return;
+
+            if (btn.getAttribute('data-action') === 'sort-next') {
+                this.setRouteSort('next');
+                return;
+            }
 
             if (btn.getAttribute('data-action') === 'toggle-routes') {
                 this.showAllRoutes = !this.showAllRoutes;
@@ -417,7 +428,14 @@ const App = {
         const favorite = Storage.getFavorite(this.currentStop.id);
         const isFavorite = Boolean(favorite);
         btn.classList.toggle('active', isFavorite);
-        btn.innerHTML = isFavorite ? '★ Remover dos favoritos' : '☆ Adicionar aos favoritos';
+        // Heart icon: filled when favorite, outline otherwise
+        btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3.1 1.7-1.9 3.2-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"
+                fill="${isFavorite ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        </svg>`;
+        const label = isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+        btn.setAttribute('aria-label', label);
+        btn.setAttribute('title', label);
         btn.setAttribute('aria-pressed', isFavorite ? 'true' : 'false');
 
         const editBtn = document.getElementById('favoriteEdit');
@@ -603,6 +621,7 @@ const App = {
         StopMap.destroy();
         this.currentRoutes = [];
         this.openTrips.clear();
+        document.getElementById('routesToolbar').style.display = 'none';
         // Drop the previous stop's cards so their buttons can't act on the new stop
         document.getElementById('routesList').innerHTML = '';
 
@@ -611,10 +630,21 @@ const App = {
         stopInfo.innerHTML = `
             <div class="card mb-3">
                 <div class="card-body">
-                    <h5 class="card-title">${this.escapeHTML(this.currentStop.name)}</h5>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button id="favoriteToggle" class="btn btn-sm btn-outline-warning favorite-toggle" aria-pressed="false"></button>
-                        <button id="favoriteEdit" class="btn btn-sm btn-outline-secondary" style="display: none;">✏️ Nome e linhas</button>
+                    <div class="d-flex align-items-start gap-2">
+                        <button id="backButton" type="button" class="btn icon-btn flex-shrink-0" aria-label="Voltar" title="Voltar">
+                            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M15 5l-7 7 7 7"/>
+                            </svg>
+                        </button>
+                        <h5 class="card-title mb-0 align-self-center flex-grow-1" style="min-width: 0;">${this.escapeHTML(this.currentStop.name)}</h5>
+                        <div class="d-flex gap-1 flex-shrink-0">
+                            <button id="favoriteEdit" type="button" class="btn icon-btn" aria-label="Nome e linhas" title="Nome e linhas" style="display: none;">
+                                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>
+                                </svg>
+                            </button>
+                            <button id="favoriteToggle" type="button" class="btn icon-btn favorite-toggle" aria-pressed="false"></button>
+                        </div>
                     </div>
                     <p id="favoriteInfo" class="small text-muted mb-0 mt-2"></p>
                 </div>
@@ -622,6 +652,9 @@ const App = {
         `;
 
         this.renderFavoriteToggle();
+        document.getElementById('backButton').addEventListener('click', () => {
+            this.showStopListView();
+        });
         document.getElementById('favoriteToggle').addEventListener('click', () => {
             Storage.toggleFavorite(this.currentStop);
             // Unfavorited: drop its line filter
@@ -679,6 +712,7 @@ const App = {
 
         } catch (error) {
             this.showConnectionError();
+            document.getElementById('routesToolbar').style.display = 'none';
             this.showError('routesList', `
                 <p>Não foi possível carregar as rotas.</p>
                 <button class="btn btn-primary btn-sm mt-2" onclick="App.refreshStopData()">
@@ -819,7 +853,10 @@ const App = {
     renderRoutes(routes) {
         const routesList = document.getElementById('routesList');
 
+        const toolbar = document.getElementById('routesToolbar');
+
         if (routes.length === 0) {
+            toolbar.style.display = 'none';
             routesList.innerHTML = `
                 <div class="alert alert-warning">
                     <p class="mb-0">Sem rotas disponíveis para esta paragem.</p>
@@ -828,19 +865,29 @@ const App = {
             return;
         }
 
-        // Sort routes by nameShort (route number), filtered bus line first
+        // Filtered bus line first, then the chosen order
+        const isLive = r => Boolean(r.liveData && r.liveData.length > 0);
+        const byLine = (a, b) => {
+            const numA = parseInt(a.nameShort) || 0;
+            const numB = parseInt(b.nameShort) || 0;
+            // Same line on both sides of the road: outbound first
+            return numA - numB || String(a.nameShort).localeCompare(String(b.nameShort), 'pt') ||
+                (a.direction ?? 2) - (b.direction ?? 2);
+        };
+        const byNext = (a, b) => {
+            const minA = this.minutesToNext(a);
+            const minB = this.minutesToNext(b);
+            if (minA !== minB) return minA < minB ? -1 : 1;
+            if (isLive(a) !== isLive(b)) return isLive(a) ? -1 : 1;
+            return byLine(a, b);
+        };
         routes.sort((a, b) => {
             if (this.selectedRouteId) {
                 const selA = a.id === this.selectedRouteId;
                 const selB = b.id === this.selectedRouteId;
                 if (selA !== selB) return selA ? -1 : 1;
             }
-
-            const numA = parseInt(a.nameShort) || 0;
-            const numB = parseInt(b.nameShort) || 0;
-            // Same line on both sides of the road: outbound first
-            return numA - numB || String(a.nameShort).localeCompare(String(b.nameShort), 'pt') ||
-                (a.direction ?? 2) - (b.direction ?? 2);
+            return this.routeSort === 'line' ? byLine(a, b) : byNext(a, b);
         });
 
         const now = new Date();
@@ -860,6 +907,20 @@ const App = {
                     <button type="button" class="btn btn-sm btn-outline-secondary w-100 mb-3" data-action="toggle-routes">
                         ${this.showAllRoutes ? '⭐ Mostrar só as linhas do favorito' : `Mostrar todas as linhas (+${hidden})`}
                     </button>
+                `;
+            }
+        }
+
+        // "Só em directo": only lines with a live bus
+        let emptyLiveHTML = '';
+        if (this.routeSort === 'live') {
+            visible = visible.filter(isLive);
+            if (visible.length === 0) {
+                emptyLiveHTML = `
+                    <div class="alert alert-light border">
+                        <p class="mb-2">Sem autocarros em directo agora.</p>
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-action="sort-next">Mostrar todas</button>
+                    </div>
                 `;
             }
         }
@@ -914,7 +975,7 @@ const App = {
                             <button type="button" class="btn btn-sm btn-outline-primary alert-btn" data-action="alert" data-key="${key}"
                                     data-route-id="${this.escapeHTML(String(route.id))}" data-stop-id="${this.escapeHTML(String(route.stop.id))}"></button>
                             ${hasLiveData ? `
-                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="map" data-key="${key}">Ver no mapa</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="map" data-key="${key}">Ver em directo</button>
                             ` : passed ? `
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-action="line-map" data-key="${key}">Ver no mapa</button>
                             ` : ''}
@@ -927,12 +988,68 @@ const App = {
         }).join('');
 
         this.currentRoutes = routes;
+        document.getElementById('routesStatus').textContent = `Atualizado às ${timeStr} · a cada 20 s`;
+        toolbar.style.display = '';
         routesList.innerHTML = `
-            <p class="status-line">Atualizado às ${timeStr}. Atualiza a cada 20 segundos.</p>
+            ${emptyLiveHTML}
             ${routesHTML}
             ${toggleHTML}
         `;
         this.updateAlertButtons();
+    },
+
+    /**
+     * Minutes until the next bus of a card: live countdown, else the next timetable departure
+     * @param {object} route - Route card with liveData and journeys
+     * @returns {number} - Infinity when nothing is coming today
+     */
+    minutesToNext(route) {
+        if (route.liveData && route.liveData.length > 0) return route.liveData[0].dueInMinutes;
+
+        const now = new Date();
+        const nowSeconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        const next = (route.journeys || [])
+            .filter(j => j.startTime > nowSeconds)
+            .reduce((min, j) => Math.min(min, j.startTime), Infinity);
+        return next === Infinity ? Infinity : (next - nowSeconds) / 60;
+    },
+
+    loadRouteSort() {
+        try {
+            const saved = localStorage.getItem(this.ROUTE_SORT_KEY);
+            if (this.ROUTE_SORTS.includes(saved)) return saved;
+        } catch (error) {
+            // Storage unavailable
+        }
+        return 'next';
+    },
+
+    /**
+     * Change the order of the line cards and remember it
+     * @param {string} mode - 'next' | 'line' | 'live'
+     */
+    setRouteSort(mode) {
+        if (!this.ROUTE_SORTS.includes(mode)) return;
+        this.routeSort = mode;
+        try {
+            localStorage.setItem(this.ROUTE_SORT_KEY, mode);
+        } catch (error) {
+            // Storage unavailable: keep it for this session
+        }
+        this.updateSortMenu();
+        if (this.currentRoutes.length > 0) this.renderRoutes(this.currentRoutes);
+    },
+
+    /**
+     * Tick the chosen order and tint the icon while "Só em directo" filters the list
+     */
+    updateSortMenu() {
+        document.querySelectorAll('#routesSortMenu [data-sort]').forEach(item => {
+            const active = item.getAttribute('data-sort') === this.routeSort;
+            item.classList.toggle('active', active);
+            item.setAttribute('aria-current', active ? 'true' : 'false');
+        });
+        document.getElementById('routesSortBtn').classList.toggle('sort-filtered', this.routeSort === 'live');
     },
 
     /**

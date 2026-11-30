@@ -304,14 +304,55 @@ body {
     color: #d99a00;
 }
 
-.favorite-toggle {
+/* Round icon-only button (stop page heart and pencil) */
+.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
     color: var(--ink);
 }
 
-.favorite-toggle.active {
-    background-color: var(--signal);
-    border-color: var(--signal);
-    color: var(--signal-ink);
+.icon-btn:hover,
+.icon-btn:focus-visible {
+    background-color: rgba(127, 127, 127, 0.15);
+    color: var(--ink);
+}
+
+/* Stop page: "Atualizado às…" + sort menu */
+.routes-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+/* "Só em directo" filter on */
+.icon-btn.sort-filtered,
+.icon-btn.sort-filtered:hover {
+    color: var(--live);
+}
+
+#routesSortMenu .dropdown-item.active {
+    background-color: var(--ave-tint);
+    color: var(--ink);
+    font-weight: 600;
+}
+
+#routesSortMenu .dropdown-item.active::after {
+    content: " ✓";
+}
+
+.favorite-toggle.active,
+.favorite-toggle.active:hover,
+.favorite-toggle.active:focus-visible {
+    color: #e0245e;
 }
 
 /* ---------- Stop list ---------- */

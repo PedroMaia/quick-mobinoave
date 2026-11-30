@@ -36,14 +36,14 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=28">
+    <link rel="stylesheet" href="css/style.css?v=30">
 </head>
 <body>
     <div class="container py-4">
         <!-- Header -->
         <header class="app-header mb-3">
             <div class="app-header-text">
-                <h1 id="appTitle">Mapa</h1>
+                <h1 id="appTitle">Paragens</h1>
                 <p>MAVE · Vale do Ave</p>
             </div>
             <button type="button" id="settingsBtn" class="settings-gear" aria-label="Definições" title="Definições" aria-pressed="false">
@@ -68,7 +68,7 @@
         <div id="installBanner" class="mb-3" style="display: none;"></div>
 
         <!-- Paragens: map of every stop (filled by StopsMap) -->
-        <div id="stopListView" style="display: none;">
+        <div id="stopListView">
             <!-- Favorites: daily trip + quick access grid (filled by FavHome) -->
             <section id="favHome" class="fav-home" aria-label="Favoritas"></section>
 
@@ -155,7 +155,7 @@
         </div>
 
         <!-- Live map of every bus (filled by LiveMap) -->
-        <div id="liveMapView">
+        <div id="liveMapView" style="display: none;">
             <div class="nearby-panel mb-2">
                 <div class="d-flex justify-content-between align-items-center gap-2">
                     <small id="liveMapStatus" class="text-muted">A carregar mapa...</small>
@@ -265,9 +265,6 @@
 
         <!-- Stop Detail View (hidden initially) -->
         <div id="stopDetailView" style="display: none;">
-            <!-- Back button -->
-            <button id="backButton" class="btn btn-secondary mb-3">← Voltar</button>
-
             <!-- Stop info placeholder -->
             <div id="stopInfo"></div>
 
@@ -277,7 +274,23 @@
             <!-- Live bus map (filled by BusMap) -->
             <div id="busMapCard"></div>
 
-            <!-- Routes list placeholder -->
+            <!-- "Atualizado às…" + sort menu (static, so the 20 s refresh doesn't close the menu) -->
+            <div id="routesToolbar" class="routes-toolbar" style="display: none;">
+                <span id="routesStatus" class="status-line mb-0"></span>
+                <div class="dropdown">
+                    <button id="routesSortBtn" type="button" class="btn icon-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Ordenar" title="Ordenar">
+                        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 4v16M3 16l4 4 4-4"/><path d="M17 20V4M13 8l4-4 4 4"/>
+                        </svg>
+                    </button>
+                    <ul id="routesSortMenu" class="dropdown-menu dropdown-menu-end">
+                        <li><button type="button" class="dropdown-item" data-sort="next">Próximo autocarro</button></li>
+                        <li><button type="button" class="dropdown-item" data-sort="line">Número da linha</button></li>
+                        <li><button type="button" class="dropdown-item" data-sort="live">Só em directo</button></li>
+                    </ul>
+                </div>
+            </div>
+
             <div id="routesList"></div>
         </div>
     </div>
@@ -349,13 +362,13 @@
     <nav class="tab-bar" aria-label="Navegação principal">
         <ul class="nav main-tabs" id="mainTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link" data-tab="stops" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="8" rx="1.5"/><path d="M12 11v10M9 21h6"/></svg><span class="tab-label">Paragens</span></button>
+                <button type="button" class="nav-link active" data-tab="stops" role="tab" aria-selected="true"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="8" rx="1.5"/><path d="M12 11v10M9 21h6"/></svg><span class="tab-label">Paragens</span></button>
             </li>
             <li class="nav-item" role="presentation">
                 <button type="button" class="nav-link" data-tab="nearby" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.4-6-11a6 6 0 0 1 12 0c0 5.6-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="tab-label">Perto</span></button>
             </li>
             <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link active" data-tab="map" role="tab" aria-selected="true"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="tab-label">Mapa</span></button>
+                <button type="button" class="nav-link" data-tab="map" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span class="tab-label">Mapa</span></button>
             </li>
             <li class="nav-item" role="presentation">
                 <button type="button" class="nav-link" data-tab="lines" role="tab" aria-selected="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v3a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v1"/></svg><span class="tab-label">Linhas</span></button>
@@ -373,12 +386,12 @@
     <!-- Bump ?v= whenever a JS/CSS file changes so GitHub Pages visitors don't get stale cached files -->
     <script src="js/api.js?v=9"></script>
     <script src="js/schedule.js?v=3"></script>
-    <script src="js/storage.js?v=9"></script>
+    <script src="js/storage.js?v=10"></script>
     <script src="js/geo.js?v=11"></script>
     <script src="js/nearby.js?v=14"></script>
     <script src="js/stopmap.js?v=3"></script>
     <script src="js/busmap.js?v=3"></script>
-    <script src="js/alerts.js?v=2"></script>
+    <script src="js/alerts.js?v=3"></script>
     <script src="js/livemap.js?v=4"></script>
     <script src="js/routemap.js?v=1"></script>
     <script src="js/lines.js?v=6"></script>
@@ -387,6 +400,6 @@
     <script src="js/install.js?v=1"></script>
     <script src="js/stopsmap.js?v=5"></script>
     <script src="js/favhome.js?v=3"></script>
-    <script src="js/app.js?v=21"></script>
+    <script src="js/app.js?v=26"></script>
 </body>
 </html>

@@ -2,6 +2,8 @@
  * MAVE Bus Tracking - Arrival alerts
  * One-shot: warns once when the next bus of a line is X minutes from a stop, then switches off.
  * Runs while the app is open (static site, no push server).
+ * While an alert is active a near-silent looping <audio> keeps the page alive with the
+ * screen locked (Chrome Android freezes hidden tabs unless they are playing media).
  */
 
 const Alerts = {
@@ -77,6 +79,9 @@ const Alerts = {
     wakeLock: null,
     wantWakeLock: false,
     audioCtx: null,
+    keepAliveAudio: null,     // Looping near-silent <audio> while alerts are active
+    keepAliveStopTimer: null,
+    keepAliveRetry: false,    // Waiting for a tap to start the keep-alive (autoplay blocked)
 
     /**
      * Wire the dialog and start watching saved alerts
@@ -140,9 +145,21 @@ const Alerts = {
             if (Storage.getAlerts().length > 0) this.check();
         });
 
+        // Lock-screen media card: pause/stop cancels the active alerts
+        if ('mediaSession' in navigator) {
+            const cancelAll = () => this.cancelAll();
+            try {
+                navigator.mediaSession.setActionHandler('pause', cancelAll);
+                navigator.mediaSession.setActionHandler('stop', cancelAll);
+            } catch (error) {
+                // Action not supported: ignore
+            }
+        }
+
         this.renderBar();
         if (Storage.getAlerts().length > 0) {
             this.start();
+            this.startKeepAlive(); // Usually blocked without a tap: retried on the first tap
             this.check();
         }
     },
@@ -184,7 +201,8 @@ const Alerts = {
      * @returns {string} - HTML
      */
     permissionHint() {
-        const keepOpen = 'Mantenha a app aberta (pode bloquear o ecrã). O alerta desliga-se depois de avisar.';
+        const keepOpen = 'Mantenha a app aberta (pode bloquear o ecrã: aparece o cartão «Alerta MAVE ativo»). O alerta desliga-se depois de avisar.'
+            + '<br>No Android, se não tocar com o ecrã bloqueado: Definições → Apps → Chrome → Bateria → Sem restrições.';
 
         if (!('Notification' in window)) {
             return `${keepOpen}<br>⚠️ Este navegador não suporta notificações: o alerta vai tocar e vibrar só com a app no ecrã.`;
@@ -206,6 +224,7 @@ const Alerts = {
 
         // Unlock audio during the tap: browsers block sound started later without a gesture
         this.unlockAudio();
+        this.startKeepAlive();
 
         const alert = {
             id: `${stop.id}:${route.id}`,
@@ -255,6 +274,17 @@ const Alerts = {
         App.updateAlertButtons();
     },
 
+    /**
+     * Cancel every alert (pause/stop on the lock-screen media card)
+     */
+    cancelAll() {
+        Storage.getAlerts().forEach(alert => Storage.removeAlert(alert.id));
+        this.nextDue = {};
+        this.stop();
+        this.renderBar();
+        App.updateAlertButtons();
+    },
+
     start() {
         if (!this.timer) {
             this.timer = setInterval(() => this.check(), this.POLL_MS);
@@ -265,6 +295,94 @@ const Alerts = {
         clearInterval(this.timer);
         this.timer = null;
         this.setWakeLock(false);
+        // Wait a bit so the sound of the alert that just fired isn't cut
+        clearTimeout(this.keepAliveStopTimer);
+        this.keepAliveStopTimer = setTimeout(() => {
+            if (Storage.getAlerts().length === 0) this.stopKeepAlive();
+        }, 4000);
+    },
+
+    /**
+     * 1 s of very quiet noise as a WAV blob URL. Pure silence would not count as
+     * "playing" for Chrome, so the tab could still be frozen.
+     * @returns {string}
+     */
+    keepAliveSrc() {
+        const rate = 8000;
+        const samples = rate;
+        const buffer = new ArrayBuffer(44 + samples * 2);
+        const view = new DataView(buffer);
+        const text = (offset, str) => [...str].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+
+        text(0, 'RIFF');
+        view.setUint32(4, 36 + samples * 2, true);
+        text(8, 'WAVE');
+        text(12, 'fmt ');
+        view.setUint32(16, 16, true);       // fmt chunk size
+        view.setUint16(20, 1, true);        // PCM
+        view.setUint16(22, 1, true);        // mono
+        view.setUint32(24, rate, true);
+        view.setUint32(28, rate * 2, true); // byte rate
+        view.setUint16(32, 2, true);        // block align
+        view.setUint16(34, 16, true);       // bits per sample
+        text(36, 'data');
+        view.setUint32(40, samples * 2, true);
+        for (let i = 0; i < samples; i++) {
+            view.setInt16(44 + i * 2, Math.round((Math.random() * 2 - 1) * 32), true);
+        }
+        return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+    },
+
+    /**
+     * Keep the page alive with the screen locked while alerts are active.
+     * Must first be called in a tap (autoplay rules); otherwise retried on the next tap.
+     */
+    startKeepAlive() {
+        clearTimeout(this.keepAliveStopTimer);
+        if (!this.keepAliveAudio) {
+            const audio = new Audio(this.keepAliveSrc());
+            audio.loop = true;
+            this.keepAliveAudio = audio;
+        }
+        this.updateMediaSession();
+
+        const playing = this.keepAliveAudio.play();
+        if (playing && playing.catch) {
+            playing.catch(() => {
+                if (this.keepAliveRetry) return;
+                this.keepAliveRetry = true;
+                document.addEventListener('pointerdown', () => {
+                    this.keepAliveRetry = false;
+                    if (Storage.getAlerts().length > 0) {
+                        this.unlockAudio();
+                        this.startKeepAlive();
+                    }
+                }, { once: true, capture: true });
+            });
+        }
+    },
+
+    stopKeepAlive() {
+        if (this.keepAliveAudio) this.keepAliveAudio.pause();
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.metadata = null;
+            navigator.mediaSession.playbackState = 'none';
+        }
+    },
+
+    /**
+     * Describe the active alerts on the lock-screen media card
+     */
+    updateMediaSession() {
+        if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+        const alerts = Storage.getAlerts();
+        if (alerts.length === 0) return;
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: 'Alerta MAVE ativo',
+            artist: alerts.map(a => `${a.routeShort} · ${a.stopName}`).join(', '),
+            artwork: [{ src: 'icons/icon.svg', sizes: 'any', type: 'image/svg+xml' }]
+        });
+        navigator.mediaSession.playbackState = 'playing';
     },
 
     /**
@@ -350,6 +468,7 @@ const Alerts = {
             icon: 'icons/icon.svg',
             badge: 'icons/icon.svg',
             vibrate: [300, 150, 300, 150, 300],
+            silent: false, // Let the Android notification play its own sound too
             data: { stopId: alert.stopId }
         };
 
@@ -401,11 +520,13 @@ const Alerts = {
      * Play an alert sound
      * @param {string} id - Key of SOUNDS (defaults to the saved choice)
      */
-    playSound(id = this.loadSound()) {
+    async playSound(id = this.loadSound()) {
         const ctx = this.audioCtx;
         if (!ctx) return;
         const sound = this.SOUNDS[id] || this.SOUNDS[this.DEFAULT_SOUND];
         try {
+            // Suspended while the page was hidden
+            if (ctx.state !== 'running') await ctx.resume();
             sound.play(ctx);
         } catch (error) {
             console.error('Error playing alert sound:', error);
@@ -469,6 +590,8 @@ const Alerts = {
             bar.style.display = 'none';
             return;
         }
+
+        if (this.keepAliveAudio && !this.keepAliveAudio.paused) this.updateMediaSession();
 
         const chips = alerts.map(alert => {
             const due = this.nextDue[alert.id];
