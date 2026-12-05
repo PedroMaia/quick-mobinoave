@@ -19,10 +19,49 @@
     --stop: #b3261e;         /* errors */
     --live: #1c7c54;         /* real-time data */
 
+    /* Full table and rules: DESIGN.md */
+    --on-ave: #ffffff;       /* text/icons on --ave */
+    --focus: var(--ave);
+    --hover: rgba(21, 36, 44, 0.08);
+    --signal-tint: #fff6d6;
+    --fav-ink: #b07a00;      /* star / pin: >= 3:1 on surface */
+    --heart: #c81e52;
+    --warn-bg: #fff3cd;
+    --warn-ink: #664d03;
+    --stop-tint: #fbe9e7;
+    --live-tint: #e2f2ea;
+    --late: #b02a37;
+    --early: #b35c00;
+    --on-time: #146c43;
+
+    --fs-xs: 0.75rem;
+    --fs-sm: 0.875rem;
+    --fs-base: 1rem;
+    --fs-md: 1.125rem;
+    --fs-lg: 1.375rem;
+    --fs-xl: 1.75rem;
+    --fs-display: 2.25rem;
+
+    --sp-1: 0.25rem;
+    --sp-2: 0.5rem;
+    --sp-3: 0.75rem;
+    --sp-4: 1rem;
+    --sp-5: 1.5rem;
+    --sp-6: 2rem;
+
     --r-sign: 4px;           /* line numbers, small tags */
     --r-ctl: 8px;            /* inputs, buttons */
     --r-box: 12px;           /* cards, maps */
-    --float: 0 6px 20px rgba(21, 36, 44, 0.18); /* only for floating banners */
+    --r-float: 16px;         /* parts floating over a map */
+    --r-sheet: 20px;         /* bottom sheet */
+    --r-pill: 999px;
+    --shadow-chip: 0 2px 8px rgba(21, 36, 44, 0.16);
+    --float: 0 6px 20px rgba(21, 36, 44, 0.18); /* floating parts */
+    --shadow-marker: 0 1px 4px rgba(0, 0, 0, 0.4);
+
+    --dur-fast: 120ms;
+    --dur: 200ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
 
     --font: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
@@ -52,6 +91,19 @@
     --signal-ink: #2a2000;
     --stop: #ff8a80;
     --live: #5fd3a0;
+    --on-ave: #0f1a1f;
+    --hover: rgba(255, 255, 255, 0.08);
+    --signal-tint: #33290a;
+    --fav-ink: #ffc20e;
+    --heart: #ff7aa0;
+    --warn-bg: #332701;
+    --warn-ink: #ffda6a;
+    --stop-tint: #3b1d1b;
+    --live-tint: #16352a;
+    --late: #f1828d;
+    --early: #ffb366;
+    --on-time: #75b798;
+    --shadow-chip: 0 2px 8px rgba(0, 0, 0, 0.45);
     --float: 0 6px 20px rgba(0, 0, 0, 0.5);
 
     --bs-body-bg: var(--paper);
@@ -87,15 +139,23 @@ body {
 .btn {
     border-radius: var(--r-ctl);
     font-weight: 600;
+    /* Bootstrap's blue glow is replaced by the focus outline below */
+    --bs-btn-focus-box-shadow: none;
+}
+
+.btn-primary,
+.btn-outline-primary {
+    --bs-btn-focus-box-shadow: 0 0 0 2px var(--surface);
 }
 
 .btn-primary {
     --bs-btn-bg: var(--ave);
     --bs-btn-border-color: var(--ave);
-    --bs-btn-color: var(--surface);
+    --bs-btn-color: var(--on-ave);
     --bs-btn-hover-bg: var(--ink);
     --bs-btn-hover-border-color: var(--ink);
     --bs-btn-hover-color: var(--surface);
+    --bs-btn-active-color: var(--surface);
     --bs-btn-active-bg: var(--ink);
     --bs-btn-active-border-color: var(--ink);
 }
@@ -105,10 +165,10 @@ body {
     --bs-btn-border-color: var(--ave);
     --bs-btn-hover-bg: var(--ave);
     --bs-btn-hover-border-color: var(--ave);
-    --bs-btn-hover-color: var(--surface);
+    --bs-btn-hover-color: var(--on-ave);
     --bs-btn-active-bg: var(--ave);
     --bs-btn-active-border-color: var(--ave);
-    --bs-btn-active-color: var(--surface);
+    --bs-btn-active-color: var(--on-ave);
 }
 
 .btn-outline-secondary {
@@ -158,10 +218,23 @@ body {
     font-weight: 600;
 }
 
-/* Visible keyboard focus everywhere */
-:focus-visible {
-    outline: 3px solid var(--ave);
+/* Visible keyboard focus everywhere (Bootstrap turns the outline off on
+   .btn / .nav-link / .btn-close / .form-check-input: put it back) */
+:focus-visible,
+.btn:focus-visible,
+.nav-link:focus-visible,
+.btn-close:focus-visible,
+.dropdown-item:focus-visible,
+.form-check-input:focus-visible {
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
+}
+
+/* Filled with the primary colour: a surface ring in the gap keeps the outline readable */
+.stops-locate:focus-visible,
+.stops-filter-btn.active:focus-visible,
+.line-chip.active:focus-visible {
+    box-shadow: 0 0 0 2px var(--surface);
 }
 
 /* ---------- Header ---------- */
@@ -213,19 +286,19 @@ body {
 }
 
 .settings-page-title {
-    font-size: 1.2rem;
+    font-size: var(--fs-lg);
     font-weight: 700;
 }
 
 .app-header h1 {
-    font-size: 1.5rem;
+    font-size: var(--fs-lg);
     font-weight: 700;
     letter-spacing: -0.01em;
     margin: 0;
 }
 
 .app-header p {
-    font-size: 0.95rem;
+    font-size: var(--fs-base);
     color: var(--ink-soft);
     margin: 0;
 }
@@ -247,7 +320,7 @@ body {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     color: var(--ink-soft);
     margin-bottom: 0.75rem;
 }
@@ -266,7 +339,7 @@ body {
 #linesSearch {
     padding-top: 0.7rem;
     padding-bottom: 0.7rem;
-    font-size: 1rem;
+    font-size: var(--fs-base);
 }
 
 /* ---------- Line number sign ---------- */
@@ -279,7 +352,7 @@ body {
     border-radius: var(--r-sign);
     color: #fff;
     font-weight: 700;
-    font-size: 1rem;
+    font-size: var(--fs-base);
     line-height: 1;
     font-variant-numeric: tabular-nums;
     text-shadow: 0 0 1px rgba(0, 0, 0, 0.35); /* keeps light line colours readable */
@@ -288,20 +361,20 @@ body {
 /* ---------- Favorites ---------- */
 #favoriteStops h6,
 .section-label {
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     font-weight: 700;
     color: var(--ink-soft);
     margin-bottom: 0.5rem;
 }
 
 #favoriteStops .btn {
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     padding: 0.4rem 0.8rem;
     white-space: nowrap;
 }
 
 .favorite-mark {
-    color: #d99a00;
+    color: var(--fav-ink);
 }
 
 /* Round icon-only button (stop page heart and pencil) */
@@ -320,7 +393,7 @@ body {
 
 .icon-btn:hover,
 .icon-btn:focus-visible {
-    background-color: rgba(127, 127, 127, 0.15);
+    background-color: var(--hover);
     color: var(--ink);
 }
 
@@ -352,7 +425,7 @@ body {
 .favorite-toggle.active,
 .favorite-toggle.active:hover,
 .favorite-toggle.active:focus-visible {
-    color: #e0245e;
+    color: var(--heart);
 }
 
 /* ---------- Stop list ---------- */
@@ -372,7 +445,7 @@ body {
 }
 
 .list-group-item small {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
 }
 
 /* ---------- Cards ---------- */
@@ -403,7 +476,7 @@ body {
 }
 
 .route-direction {
-    font-size: 1rem;
+    font-size: var(--fs-base);
     font-weight: 700;
     margin: 0 0 0.1rem;
 }
@@ -412,12 +485,12 @@ body {
 .route-passed {
     display: block;
     color: var(--ink-soft);
-    font-size: 0.875rem;
+    font-size: var(--fs-sm);
     margin: 0.6rem 0 0.25rem;
 }
 
 .route-card .route-name {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     line-height: 1.35;
     color: var(--ink-soft);
     margin: 0;
@@ -436,24 +509,24 @@ body {
     font-variant-numeric: tabular-nums;
     font-weight: 700;
     color: var(--ink);
-    font-size: 1.15rem;
+    font-size: var(--fs-md);
     line-height: 1;
 }
 
 .live-countdown .unit {
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
     font-weight: 600;
     color: var(--ink-soft);
     margin-left: 0.15rem;
 }
 
 .live-countdown.next {
-    font-size: 2.4rem;
+    font-size: var(--fs-display);
     letter-spacing: -0.02em;
 }
 
 .live-countdown.next .unit {
-    font-size: 1rem;
+    font-size: var(--fs-base);
 }
 
 .live-countdown.now {
@@ -461,14 +534,14 @@ body {
     color: var(--signal-ink);
     border-radius: var(--r-sign);
     padding: 0.35rem 0.6rem;
-    font-size: 1.3rem;
+    font-size: var(--fs-lg);
 }
 
 .arrivals-note {
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
     color: var(--live);
     font-weight: 600;
     margin-top: 0.5rem;
@@ -481,7 +554,7 @@ body {
 
 .schedule {
     margin-top: 0.75rem;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     color: var(--ink-soft);
 }
 
@@ -497,8 +570,16 @@ body {
     padding-top: 0.75rem;
 }
 
+/* One row on phones: buttons share the width; long text gets "…" instead of wrapping */
 .route-actions .btn {
-    font-size: 0.85rem;
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: var(--fs-sm);
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .route-actions .alert-btn.active {
@@ -563,7 +644,7 @@ body {
     border: 0;
     border-radius: 0;
     background: none;
-    font-size: 0.68rem;
+    font-size: var(--fs-xs);
     font-weight: 600;
     line-height: 1.1;
     color: var(--ink-soft);
@@ -644,7 +725,7 @@ body {
 
 .fav-block-title {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -652,7 +733,7 @@ body {
 }
 
 .fav-leg {
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
     font-weight: 700;
     color: var(--ave);
     background-color: var(--ave-tint);
@@ -667,7 +748,7 @@ body {
     padding: 0.2rem 0.1rem;
     color: var(--ave);
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
 }
 
 .fav-commute,
@@ -704,7 +785,7 @@ body {
 
 .fav-star {
     flex-shrink: 0;
-    color: #d99a00;
+    color: var(--fav-ink);
 }
 
 .fav-card-name {
@@ -722,7 +803,7 @@ body {
     flex-shrink: 0;
     margin-left: auto;
     color: var(--ink-soft);
-    font-size: 1.3rem;
+    font-size: var(--fs-lg);
     line-height: 1;
 }
 
@@ -737,13 +818,13 @@ body {
 .fav-sign {
     min-width: 2.1rem;
     padding: 0.2rem 0.35rem;
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
 }
 
 .fav-sign-xs {
     min-width: 1.7rem;
     padding: 0.12rem 0.3rem;
-    font-size: 0.7rem;
+    font-size: var(--fs-xs);
     opacity: 0.85;
 }
 
@@ -772,11 +853,11 @@ body {
 .fav-muted {
     margin: 0;
     color: var(--ink-soft);
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
 }
 
 .fav-card-ends {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     line-height: 1.25;
     color: var(--ink-soft);
     display: -webkit-box;
@@ -804,7 +885,7 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
 }
 
 .fav-times {
@@ -863,7 +944,7 @@ body {
     background-color: transparent;
     color: var(--ave);
     font-weight: 600;
-    font-size: 1rem;
+    font-size: var(--fs-base);
 }
 
 .fav-card-empty:hover,
@@ -873,7 +954,7 @@ body {
 }
 
 .fav-plus {
-    font-size: 1.3rem;
+    font-size: var(--fs-lg);
     line-height: 1;
 }
 
@@ -883,13 +964,12 @@ body {
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background-color: #f5b301;
-    border: 2px solid #fff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-    color: #fff;
+    background-color: var(--signal);
+    border: 2px solid #fff; /* markers keep a white ring on any map tile */
+    box-shadow: var(--shadow-marker);
+    color: var(--signal-ink);
     font-size: 16px;
     line-height: 1;
-    text-shadow: 0 0 1px rgba(0, 0, 0, 0.4);
 }
 
 /* "Add a favorite" mode in the search */
@@ -901,25 +981,26 @@ body {
     margin: 0.1rem 0.2rem 0.2rem;
     padding: 0.35rem 0.5rem;
     border-radius: var(--r-ctl);
-    background-color: #fff6d6;
+    background-color: var(--signal-tint);
+    color: var(--ink);
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
 }
 
 .stops-suggest-star,
 .stops-suggest-pin.on {
-    color: #d99a00;
+    color: var(--fav-ink);
 }
 
 .stops-suggest-pin {
     margin-left: auto;
     flex-shrink: 0;
-    font-size: 1.15rem;
+    font-size: var(--fs-md);
     color: var(--ink-soft);
 }
 
 .line-pinned {
-    color: #d99a00;
+    color: var(--fav-ink);
 }
 
 /* ---------- Paragens: full map with floating search and stop card ---------- */
@@ -970,7 +1051,7 @@ body {
     height: 48px;
     padding: 0 1rem;
     background-color: var(--surface);
-    border-radius: 16px;
+    border-radius: var(--r-float);
     box-shadow: var(--float);
 }
 
@@ -998,7 +1079,7 @@ body {
     outline: 0;
     background: transparent;
     color: var(--ink);
-    font-size: 1rem;
+    font-size: var(--fs-base);
 }
 
 .stops-search:focus-within {
@@ -1014,7 +1095,7 @@ body {
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 16px;
+    border-radius: var(--r-float);
     background-color: var(--surface);
     color: var(--ink);
     box-shadow: var(--float);
@@ -1027,12 +1108,12 @@ body {
 
 .stops-filter-btn.active {
     background-color: var(--ave);
-    color: #fff;
+    color: var(--on-ave);
 }
 
 .stops-float {
     background-color: var(--surface);
-    border-radius: 16px;
+    border-radius: var(--r-float);
     box-shadow: var(--float);
     padding: 0.4rem;
     max-height: min(55vh, 420px);
@@ -1041,7 +1122,7 @@ body {
 
 .stops-suggest-head {
     margin: 0.4rem 0.6rem 0.2rem;
-    font-size: 0.75rem;
+    font-size: var(--fs-xs);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1082,7 +1163,7 @@ body {
 .stops-suggest-text small {
     display: block;
     color: var(--ink-soft);
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
 }
 
 .stops-suggest-address {
@@ -1129,19 +1210,19 @@ body {
     min-height: 36px;
     padding: 0.2rem 0.8rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background-color: var(--surface);
     color: var(--ink);
     font-weight: 600;
-    font-size: 0.9rem;
-    box-shadow: 0 2px 8px rgba(21, 36, 44, 0.16);
+    font-size: var(--fs-sm);
+    box-shadow: var(--shadow-chip);
     white-space: nowrap;
 }
 
 .stops-chip-line .line-sign {
     min-width: 2.2rem;
     padding: 0.2rem 0.4rem;
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
 }
 
 .stops-toast {
@@ -1157,7 +1238,7 @@ body {
     gap: 0.5rem;
     padding: 0.75rem 2.5rem 0.75rem 1rem;
     background-color: var(--surface);
-    border-radius: 16px;
+    border-radius: var(--r-float);
     box-shadow: var(--float);
 }
 
@@ -1172,7 +1253,7 @@ body {
     border: 0;
     background: transparent;
     color: var(--ink-soft);
-    font-size: 1.1rem;
+    font-size: var(--fs-md);
     padding: 0.25rem;
 }
 
@@ -1187,9 +1268,9 @@ body {
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 16px;
+    border-radius: var(--r-float);
     background-color: var(--ave);
-    color: #fff;
+    color: var(--on-ave);
     box-shadow: var(--float);
 }
 
@@ -1223,7 +1304,7 @@ body {
     max-height: 62%;
     padding: 1rem 1rem 0.9rem;
     background-color: var(--surface);
-    border-radius: 20px;
+    border-radius: var(--r-sheet);
     box-shadow: var(--float);
 }
 
@@ -1237,7 +1318,7 @@ body {
     flex: 1 1 auto;
     min-width: 0;
     margin: 0.2rem 0 0;
-    font-size: 1.3rem;
+    font-size: var(--fs-lg);
     font-weight: 700;
     line-height: 1.2;
 }
@@ -1250,7 +1331,7 @@ body {
     border-radius: 50%;
     background: transparent;
     color: var(--ink-soft);
-    font-size: 1.25rem;
+    font-size: var(--fs-lg);
     line-height: 1;
 }
 
@@ -1259,17 +1340,17 @@ body {
 }
 
 .sheet-fav {
-    font-size: 1.6rem;
+    font-size: var(--fs-xl);
     color: var(--ink);
 }
 
 .sheet-fav.active {
-    color: var(--stop);
+    color: var(--heart);
 }
 
 .sheet-note-top {
     margin: 0.25rem 0 0;
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     color: var(--ink-soft);
 }
 
@@ -1285,7 +1366,7 @@ body {
     border-radius: var(--r-ctl);
     background-color: var(--paper);
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     font-variant-numeric: tabular-nums;
 }
 
@@ -1309,10 +1390,10 @@ body {
     align-items: center;
     gap: 0.35rem;
     padding: 0.15rem 0.6rem;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background-color: var(--paper);
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     font-variant-numeric: tabular-nums;
 }
 
@@ -1372,7 +1453,7 @@ body {
 
 .sheet-time-label {
     color: var(--ink-soft);
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
 }
 
 .sheet-empty {
@@ -1383,7 +1464,7 @@ body {
 
 .sheet-disclaimer {
     margin: 0.6rem 0 0.75rem;
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
     color: var(--ink-soft);
 }
 
@@ -1398,8 +1479,8 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 14px;
-    font-size: 1rem;
+    border-radius: var(--r-float);
+    font-size: var(--fs-base);
 }
 
 /* Wide screens: the card floats on the left instead of across the map */
@@ -1424,8 +1505,8 @@ body {
     width: 30px;
     height: 30px;
     border-radius: 50%;
-    border: 3px solid #fff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    border: 3px solid #fff; /* markers keep a white ring on any map tile */
+    box-shadow: var(--shadow-marker);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1437,7 +1518,7 @@ body {
     width: 34px;
     height: 34px;
     color: #fff;
-    font-size: 0.7rem;
+    font-size: var(--fs-xs);
     font-weight: 700;
     text-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
 }
@@ -1457,7 +1538,7 @@ body {
     border: 2px solid var(--line-color);
     color: var(--ink);
     background-color: var(--surface);
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     font-weight: 700;
     padding: 0.15rem 0.7rem;
     font-variant-numeric: tabular-nums;
@@ -1483,7 +1564,7 @@ body {
 
 .line-badge {
     min-width: 3rem;
-    font-size: 0.95rem;
+    font-size: var(--fs-base);
     font-weight: 700;
     border-radius: var(--r-sign);
 }
@@ -1491,7 +1572,7 @@ body {
 .line-name {
     flex: 1;
     min-width: 0;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
 }
 
 .line-row.expanded {
@@ -1508,7 +1589,7 @@ body {
 }
 
 .line-schedule h6 {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     font-weight: 700;
     color: var(--ink);
     margin: 0 0 0.4rem;
@@ -1528,7 +1609,7 @@ body {
     border: 1px solid var(--rule);
     border-radius: var(--r-sign);
     padding: 0.1rem 0.45rem;
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     font-variant-numeric: tabular-nums;
     color: var(--ink);
     background-color: var(--surface);
@@ -1555,7 +1636,7 @@ body {
 }
 
 .schedule-note {
-    font-size: 0.75rem;
+    font-size: var(--fs-xs);
     color: var(--ink-soft);
     margin: 0.6rem 0 0;
 }
@@ -1567,7 +1648,7 @@ body {
 
 .line-route-title {
     font-weight: 700;
-    font-size: 0.95rem;
+    font-size: var(--fs-base);
 }
 
 .line-route-map {
@@ -1579,7 +1660,7 @@ body {
 .route-stops-details summary {
     cursor: pointer;
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     padding: 0.5rem 0;
 }
 
@@ -1609,7 +1690,7 @@ body {
     padding: 0.45rem 0.25rem;
     min-height: 44px;
     color: var(--ink);
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
 }
 
 .route-stop-row:hover {
@@ -1625,7 +1706,7 @@ body {
     height: 1.6rem;
     border-radius: 50%;
     border: 2px solid var(--line-color);
-    font-size: 0.75rem;
+    font-size: var(--fs-xs);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
@@ -1637,7 +1718,7 @@ body {
     justify-content: center;
     width: 44px;
     height: 44px;
-    font-size: 1.3rem;
+    font-size: var(--fs-lg);
     color: var(--ink-soft);
     text-decoration: none;
 }
@@ -1671,7 +1752,7 @@ body {
     background: none;
     text-align: left;
     padding: 0.5rem 0.75rem;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     color: var(--ink);
     min-height: 44px;
 }
@@ -1687,7 +1768,7 @@ body {
 
 .tt-combo-empty {
     padding: 0.5rem 0.75rem;
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     color: var(--ink-soft);
 }
 
@@ -1708,14 +1789,14 @@ body {
 
 /* ---------- Favorites with a line filter ---------- */
 .favorite-line-badge {
-    font-size: 0.7rem;
+    font-size: var(--fs-xs);
     margin-left: 0.25rem;
     vertical-align: middle;
     border-radius: var(--r-sign);
 }
 
 .favorite-line-option .badge {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     border-radius: var(--r-sign);
 }
 
@@ -1725,7 +1806,7 @@ body {
 
 /* ---------- Settings ---------- */
 .settings-title {
-    font-size: 1rem;
+    font-size: var(--fs-base);
     font-weight: 700;
     color: var(--ink);
     margin-bottom: 0.75rem;
@@ -1744,7 +1825,7 @@ body {
 }
 
 .nearby-label {
-    font-size: 0.95rem;
+    font-size: var(--fs-base);
     font-weight: 700;
     color: var(--ink);
 }
@@ -1774,19 +1855,19 @@ body {
 
 .distance-badge {
     display: inline-block;
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     padding: 0.15rem 0.5rem;
 }
 
 .walk-time {
-    font-size: 0.75rem !important;
+    font-size: var(--fs-xs) !important;
     margin-top: 2px;
 }
 
 .nearby-count,
 .nearby-notice {
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     border-radius: var(--r-ctl);
     padding: 0.5rem 0.75rem;
 }
@@ -1808,8 +1889,8 @@ body {
 }
 
 .nearby-notice-warning {
-    background-color: #fff3cd;
-    color: #664d03;
+    background-color: var(--warn-bg);
+    color: var(--warn-ink);
 }
 
 /* Waiting for a tap to set the position */
@@ -1849,7 +1930,7 @@ body {
 }
 
 .nearby-address .list-group-item {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     text-align: left;
 }
 
@@ -1863,7 +1944,7 @@ body {
 }
 
 .alerts-bar-title {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     font-weight: 700;
     color: var(--ink-soft);
     margin-bottom: 0.25rem;
@@ -1887,12 +1968,12 @@ body {
     border: 0;
     padding: 0;
     text-align: left;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     color: var(--ink);
 }
 
 .alert-chip-main .badge {
-    font-size: 0.8rem;
+    font-size: var(--fs-sm);
     border-radius: var(--r-sign);
 }
 
@@ -1901,7 +1982,7 @@ body {
 }
 
 .alert-chip-remove {
-    font-size: 0.7rem;
+    font-size: var(--fs-xs);
     flex-shrink: 0;
 }
 
@@ -1959,12 +2040,8 @@ html {
         padding-right: 0.75rem;
     }
 
-    .app-header h1 {
-        font-size: 1.3rem;
-    }
-
     .app-header p {
-        font-size: 0.85rem;
+        font-size: var(--fs-sm);
     }
 
     /* Paragens map edge to edge */
@@ -1980,16 +2057,12 @@ html {
         font-size: 16px; /* Prevents zoom on iOS */
     }
 
-    .live-countdown.next {
-        font-size: 2.1rem;
-    }
-
     .nearby-map, .bus-map {
         height: 240px;
     }
 
     .nearby-panel .small {
-        font-size: 0.75rem;
+        font-size: var(--fs-xs);
     }
 }
 
@@ -2021,7 +2094,7 @@ html {
 
 .install-icon {
     flex-shrink: 0;
-    border-radius: 10px;
+    border-radius: var(--r-box);
 }
 
 .install-text {
@@ -2116,7 +2189,7 @@ html {
 .bus-popup .leaflet-popup-content-wrapper {
     padding: 0;
     overflow: hidden;
-    border-radius: 16px;
+    border-radius: var(--r-float);
     background: var(--bs-body-bg);
     color: var(--bs-body-color);
 }
@@ -2127,7 +2200,7 @@ html {
 
 .bus-popup .leaflet-popup-content {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--fs-base);
     line-height: 1.35;
 }
 
@@ -2148,13 +2221,13 @@ html {
     gap: 0.6rem;
     padding: 0.75rem 2.6rem 0.75rem 0.9rem;
     font-weight: 700;
-    font-size: 1.1rem;
+    font-size: var(--fs-md);
 }
 
 .bus-popup-line {
     flex-shrink: 0;
     padding: 0.1rem 0.5rem;
-    border-radius: 8px;
+    border-radius: var(--r-ctl);
     font-weight: 700;
 }
 
@@ -2185,23 +2258,19 @@ html {
 }
 
 .bus-delay-late {
-    color: #b02a37;
+    color: var(--late);
     font-weight: 700;
 }
 
 .bus-delay-early {
-    color: #b35c00;
+    color: var(--early);
     font-weight: 700;
 }
 
 .bus-delay-on-time {
-    color: #146c43;
+    color: var(--on-time);
     font-weight: 700;
 }
-
-[data-bs-theme="dark"] .bus-delay-late { color: #f1828d; }
-[data-bs-theme="dark"] .bus-delay-early { color: #ffb366; }
-[data-bs-theme="dark"] .bus-delay-on-time { color: #75b798; }
 
 .bus-popup-row.bus-delay-late svg,
 .bus-popup-row.bus-delay-early svg,
@@ -2218,7 +2287,7 @@ html {
 }
 
 .bus-popup-link {
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
 }
 
 .bus-popup-foot .btn {
@@ -2227,6 +2296,6 @@ html {
 
 .bus-popup-following {
     margin-left: auto;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     color: var(--bs-secondary-color);
 }

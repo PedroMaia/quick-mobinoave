@@ -971,15 +971,16 @@ const App = {
                             <p class="schedule mb-0">Sem partidas agendadas.</p>
                         ` : ''}
 
-                        <div class="d-flex flex-wrap gap-2 mt-3 route-actions">
+                        <div class="d-flex gap-2 mt-3 route-actions">
                             <button type="button" class="btn btn-sm btn-outline-primary alert-btn" data-action="alert" data-key="${key}"
-                                    data-route-id="${this.escapeHTML(String(route.id))}" data-stop-id="${this.escapeHTML(String(route.stop.id))}"></button>
+                                    data-route-id="${this.escapeHTML(String(route.id))}" data-stop-id="${this.escapeHTML(String(route.stop.id))}"
+                                    title="Avisar-me quando o autocarro estiver perto" aria-label="Avisar-me quando o autocarro estiver perto"></button>
                             ${hasLiveData ? `
-                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="map" data-key="${key}">Ver em directo</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="map" data-key="${key}" title="Ver em directo" aria-label="Ver em directo">📡 Directo</button>
                             ` : passed ? `
-                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="line-map" data-key="${key}">Ver no mapa</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="line-map" data-key="${key}" title="Ver no mapa" aria-label="Ver no mapa">🗺️ Mapa</button>
                             ` : ''}
-                            <button type="button" class="btn btn-sm btn-outline-secondary ${tripsOpen ? 'active' : ''}" data-action="trips" data-key="${key}" aria-expanded="${tripsOpen}">🕒 Viagens de hoje</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary ${tripsOpen ? 'active' : ''}" data-action="trips" data-key="${key}" aria-expanded="${tripsOpen}" title="Viagens de hoje" aria-label="Viagens de hoje">🕒 Viagens</button>
                         </div>
                         ${tripsOpen ? this.tripsHTML(route) : ''}
                     </div>
@@ -1108,7 +1109,10 @@ const App = {
         document.querySelectorAll('#routesList .alert-btn').forEach(btn => {
             const alert = Storage.getAlert(btn.getAttribute('data-stop-id'), btn.getAttribute('data-route-id'));
             btn.classList.toggle('active', Boolean(alert));
-            btn.textContent = alert ? `🔔 Alerta ativo · ${alert.minutes} min` : '🔔 Avisar-me';
+            btn.textContent = alert ? `🔔 ${alert.minutes} min ✓` : '🔔 Avisar-me';
+            const label = alert ? `Alerta ativo: ${alert.minutes} min antes` : 'Avisar-me quando o autocarro estiver perto';
+            btn.title = label;
+            btn.setAttribute('aria-label', label);
         });
     },
 
