@@ -1,8 +1,10 @@
 name: CI/CD
 
 # Branches: dev = work, main = live.
-# Push to dev / pull request to main → check only.
-# Push to main (merged PR) → check → deploy to GitHub Pages.
+# Pull request to main → check only.
+# Push to main or dev → check → deploy BOTH branches to GitHub Pages:
+#   main → https://pedromaia.github.io/quick-mobinoave/
+#   dev  → https://pedromaia.github.io/quick-mobinoave/dev/
 on:
   push:
     branches: [main, dev]
@@ -61,8 +63,12 @@ jobs:
 
   deploy:
     needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # One Pages site for both branches: never run two deploys at once
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       contents: read
       pages: write
@@ -72,18 +78,40 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
 
-      - name: Build _site (public files only)
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          path: dev
+
+      - name: Build _site (main at root, dev at /dev/)
         run: |
-          mkdir _site
-          cp -r index.html sw.js manifest.webmanifest css js icons _site/
+          # Copy the public files and stamp ?v= with that branch's commit hash
+          build() {
+            local src="$1" dest="$2" sha
+            sha=$(git -C "$src" rev-parse --short=7 HEAD)
+            mkdir -p "$dest"
+            cp -r "$src"/{index.html,sw.js,manifest.webmanifest,css,js,icons} "$dest/"
+            sed -E -i "s/\?v=[0-9]+/?v=${sha}/g" "$dest/index.html"
+            echo "$sha" > "$dest/.sha"
+            echo "$src → $dest @ $sha"
+          }
+          build main _site
+          build dev  _site/dev
           touch _site/.nojekyll
 
-      - name: Cache busting (?v= → commit hash)
-        run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
-          sed -E -i "s/\?v=[0-9]+/?v=${SHORT_SHA}/g" _site/index.html
-          grep -o '?v=[^"]*' _site/index.html | sort | uniq -c
+          # Make the dev copy easy to tell apart (tab title + installed app name)
+          sed -i 's/<title>/<title>[DEV] /' _site/dev/index.html
+          sed -i -e 's/"short_name": "MAVE"/"short_name": "MAVE DEV"/' \
+                 -e 's/"name": "MAVE Bus Tracking"/"name": "MAVE Bus Tracking (DEV)"/' \
+                 _site/dev/manifest.webmanifest
+
+          echo "MAIN_SHA=$(cat _site/.sha)" >> "$GITHUB_ENV"
+          echo "DEV_SHA=$(cat _site/dev/.sha)" >> "$GITHUB_ENV"
+          rm _site/.sha _site/dev/.sha
 
       - uses: actions/configure-pages@v5
 
@@ -99,18 +127,21 @@ jobs:
         env:
           URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
-          # The CDN can take a moment to serve the new version
-          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            if curl -fsS -H 'Cache-Control: no-cache' "${URL}?t=$(date +%s)" | grep -q "?v=${SHORT_SHA}"; then
-              echo "Live index.html is the new version."
-              curl -fsS -o /dev/null "${URL}js/app.js?v=${SHORT_SHA}"
-              curl -fsS -o /dev/null "${URL}css/style.css?v=${SHORT_SHA}"
-              echo "Smoke test passed: ${URL}"
-              exit 0
-            fi
-            echo "Not live yet, retrying in 10s ($i/12)..."
-            sleep 10
-          done
-          echo "The live site did not serve the new version within 2 minutes."
-          exit 1
+          # $1 = page URL, $2 = expected commit hash. The CDN can take a moment to update.
+          check_site() {
+            local url="$1" sha="$2"
+            for i in $(seq 1 12); do
+              if curl -fsS -H 'Cache-Control: no-cache' "${url}?t=$(date +%s)" | grep -q "?v=${sha}"; then
+                curl -fsS -o /dev/null "${url}js/app.js?v=${sha}"
+                curl -fsS -o /dev/null "${url}css/style.css?v=${sha}"
+                echo "OK: ${url} @ ${sha}"
+                return 0
+              fi
+              echo "${url} not updated yet, retrying in 10s ($i/12)..."
+              sleep 10
+            done
+            echo "FAIL: ${url} did not serve ${sha} within 2 minutes."
+            return 1
+          }
+          check_site "${URL}"     "$MAIN_SHA"
+          check_site "${URL}dev/" "$DEV_SHA"

@@ -1,4 +1,4 @@
 - Project context: load the `project-map` skill. Code search: use the `explorer` agent (Haiku). After big changes: `/update-map <feature>`.
 - Rules: edit files only, no git except via `/commit` (never push), ask before any other shell command. No manual `?v=` bumps: CI/CD (`.github/workflows/ci-cd.yml`) stamps the commit hash on deploy.
-- Branches: work on `dev`; `main` is production (only it deploys). Merge dev → main via PR.
+- Branches: work on `dev` (preview: https://pedromaia.github.io/quick-mobinoave/dev/); `main` is production. Merge dev → main via PR.
 - At the end of a feature, suggest `/commit` in one line.

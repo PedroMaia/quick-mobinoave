@@ -8,8 +8,8 @@ description: Map of quick-mobinoave (MAVE bus tracking PWA) — stack, files, fe
 ## Stack / run
 - Static site: HTML + CSS + vanilla JS globals (no modules, no build, no tests). Bootstrap 5.3.2 (CDN), Leaflet 1.9.4 lazy-loaded (`js/geo.js` loadLeaflet).
 - Local: `python3 -m http.server 8000` (geolocation needs localhost/HTTPS).
-- Branches: `dev` = work (push runs check only), `main` = production (merge from dev via PR).
-- CI/CD: `.github/workflows/ci-cd.yml`. Push to `main` runs check (node --check, manifest JSON, referenced files exist), then deploys to Pages (source: GitHub Actions) and smoke tests the live site. PRs run check only.
+- Branches: `dev` = work, published at `/quick-mobinoave/dev/` ([DEV] title, shares localStorage with prod); `main` = production at the root (merge from dev via PR).
+- CI/CD: `.github/workflows/ci-cd.yml`. Every push to `main` or `dev` deploys both branches into one Pages site. Push runs check (node --check, manifest JSON, referenced files exist), then deploys to Pages (source: GitHub Actions) and smoke tests the live site. PRs run check only.
 - Cache busting is automatic: deploy rewrites `?v=N` → `?v=<short sha>` in the published `index.html`. Don't bump by hand.
 - Manual QA checklist: `DEPLOYMENT.md:26-51`.
 

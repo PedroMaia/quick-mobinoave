@@ -8,21 +8,24 @@ Deploys run through the **CI/CD** workflow (`.github/workflows/ci-cd.yml`):
 
 ### Branches
 
-| Branch | Purpose |
-|---|---|
-| `dev` | Day-to-day work. Commit and push here. Never deploys. |
-| `main` | Production: what's live. Only changes through a pull request **dev → main**. |
+| Branch | Purpose | URL |
+|---|---|---|
+| `dev` | Day-to-day work. Commit and push here. | https://pedromaia.github.io/quick-mobinoave/dev/ (tab title starts with `[DEV]`) |
+| `main` | Production: what's live. Only changes through a pull request **dev → main**. | https://pedromaia.github.io/quick-mobinoave/ |
 
 ```
-work on dev → commit → push dev → CI check
-            → PR dev → main → CI check → merge → CI check + deploy
+work on dev → commit → push dev → CI check + deploy → test on /dev/
+            → PR dev → main → CI check → merge → CI check + deploy → live
 ```
 
 | Event | What runs |
 |---|---|
-| Push to `dev` | **check** only (JS syntax, manifest JSON, referenced files exist) |
+| Push to `dev` or `main` | **check** (JS syntax, manifest JSON, referenced files exist) → **deploy** both branches (`main` at the root, `dev` at `/dev/`) → smoke test of both URLs |
 | Pull request to `main` | **check** only |
-| Push to `main` (merged PR) | **check** → **deploy** to Pages → smoke test of the live site |
+
+Every deploy rebuilds both branches from their latest commit, so pushing `dev` never changes the live site.
+
+> **Dev and live share storage.** Both are on `pedromaia.github.io`, so favorites, alerts and settings (localStorage) are shared. If `dev` changes a storage format, prod reads the same keys, so test carefully.
 | Actions → CI/CD → *Run workflow* | Same as a push to `main` (manual redeploy) |
 
 If **check** fails, nothing is deployed and the live site stays on the last good version.
@@ -87,10 +90,10 @@ Commit on `dev` (`git switch dev` first if you're not on it).
 ## Step 5 — Push and release
 
 ```bash
-git push origin dev            # CI runs the checks
+git push origin dev            # CI checks, then updates the dev page
 ```
 
-When `dev` is green and ready to go live:
+Test it on https://pedromaia.github.io/quick-mobinoave/dev/. When it's ready to go live:
 
 1. On GitHub → **Pull requests** → **New** → base `main` ← compare `dev` → **Create**
 2. Wait for **check** to go green on the PR → **Merge**
