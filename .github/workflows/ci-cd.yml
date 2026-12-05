@@ -1,0 +1,116 @@
+name: CI/CD
+
+# Branches: dev = work, main = live.
+# Push to dev / pull request to main → check only.
+# Push to main (merged PR) → check → deploy to GitHub Pages.
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: JS syntax
+        run: |
+          for f in js/*.js sw.js; do
+            node --check "$f" || exit 1
+          done
+          echo "All JS files parse."
+
+      - name: Manifest is valid JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); console.log('manifest OK')"
+
+      - name: Local files referenced by index.html and the manifest exist
+        run: |
+          node - <<'EOF'
+          const fs = require('fs');
+          const refs = new Set();
+          const html = fs.readFileSync('index.html', 'utf8');
+          for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) refs.add(m[1]);
+          const manifest = JSON.parse(fs.readFileSync('manifest.webmanifest', 'utf8'));
+          for (const icon of manifest.icons || []) refs.add(icon.src);
+
+          const missing = [...refs]
+            .filter(r => !/^(https?:|\/\/|#|data:|mailto:|tel:|javascript:)/.test(r))
+            .map(r => r.split(/[?#]/)[0])
+            .filter(r => r && r !== './' && !fs.existsSync(r));
+
+          if (missing.length) {
+            console.error('Missing files:\n  ' + missing.join('\n  '));
+            process.exit(1);
+          }
+          console.log(`Checked ${refs.size} references, all local files exist.`);
+          EOF
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build _site (public files only)
+        run: |
+          mkdir _site
+          cp -r index.html sw.js manifest.webmanifest css js icons _site/
+          touch _site/.nojekyll
+
+      - name: Cache busting (?v= → commit hash)
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          sed -E -i "s/\?v=[0-9]+/?v=${SHORT_SHA}/g" _site/index.html
+          grep -o '?v=[^"]*' _site/index.html | sort | uniq -c
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Smoke test the live site
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          # The CDN can take a moment to serve the new version
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if curl -fsS -H 'Cache-Control: no-cache' "${URL}?t=$(date +%s)" | grep -q "?v=${SHORT_SHA}"; then
+              echo "Live index.html is the new version."
+              curl -fsS -o /dev/null "${URL}js/app.js?v=${SHORT_SHA}"
+              curl -fsS -o /dev/null "${URL}css/style.css?v=${SHORT_SHA}"
+              echo "Smoke test passed: ${URL}"
+              exit 0
+            fi
+            echo "Not live yet, retrying in 10s ($i/12)..."
+            sleep 10
+          done
+          echo "The live site did not serve the new version within 2 minutes."
+          exit 1

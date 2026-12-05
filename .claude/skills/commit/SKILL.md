@@ -9,7 +9,7 @@ argument-hint: "[feature hint]"
 Running /commit is the user's permission for these git commands. Never push.
 
 1. One call: `git status --short && git diff --stat` (never the full diff).
-2. If a `js/*.js` or `css/*.css` changed but `index.html` did not, bump that file's `?v=` in index.html.
+2. Don't bump `?v=` in index.html: CI/CD stamps the commit hash on deploy.
 3. Stage feature files by name only. Never `git add -A`/`.`; never `.claude/settings.local.json`, `.claude/hooks/`, or secrets.
 4. Message: one imperative sentence, sentence case, no prefix (e.g. "Show a map on every stop page and let users pick the alert sound"). Use the hint ($ARGUMENTS) and this conversation. Short body only if several areas changed. No Co-Authored-By or other trailers.
 5. One call: `git add <files> && git commit -m "..."` on the current branch.
