@@ -205,13 +205,11 @@ const LiveMap = {
         if (this.focusMarker) this.focusMarker.remove();
 
         const latLng = [stop.position.lat, stop.position.lon];
-        this.focusMarker = L.circleMarker(latLng, {
-            radius: 9,
-            color: '#fff',
-            weight: 3,
-            fillColor: '#dc3545',
-            fillOpacity: 1
-        }).bindTooltip(App.escapeHTML(stop.name), { permanent: true, direction: 'top', offset: [0, -10] })
+        this.focusMarker = L.marker(latLng, {
+            icon: MapIcons.stop({ color: '#dc3545', size: 'lg' }),
+            keyboard: false,
+            zIndexOffset: -1000 // Buses pass over the stop sign
+        }).bindTooltip(App.escapeHTML(stop.name), { permanent: true, direction: 'top', offset: MapIcons.tooltipOffset('lg') })
             .addTo(this.map);
 
         this.map.invalidateSize();
@@ -359,8 +357,10 @@ const LiveMap = {
             const latLng = [vehicle.position.lat, vehicle.position.lon];
             const color = (route && route.color) || vehicle.color || this.UNKNOWN_COLOR;
             const label = route ? route.nameShort : '?';
-            const iconKey = `${color}|${label}|${following}`;
+            const routeId = route ? String(route.id) : '';
+            const iconKey = `${routeId}|${color}|${label}`;
             let marker = this.markers.get(vehicle.id);
+            let moving = false;
 
             if (!marker) {
                 marker = L.marker(latLng)
@@ -368,27 +368,28 @@ const LiveMap = {
                     .addTo(this.map);
                 marker.on('popupopen', () => this.loadDetails(vehicle.id));
                 this.markers.set(vehicle.id, marker);
+            } else if (marker.drawnFrom !== this.vehicles) {
+                moving = MapIcons.moveMarker(marker, latLng); // New fix: glides and turns the way it went
             } else {
-                marker.setLatLng(latLng);
+                moving = !!(marker.busState && marker.busState.moving); // Redraw of the same data (filter, follow)
             }
+            marker.drawnFrom = this.vehicles;
 
             // Only rebuild the icon when the line changed (keeps open popups steady)
             if (marker.iconKey !== iconKey) {
-                marker.setIcon(L.divIcon({
-                    className: '',
-                    html: `<div class="bus-marker bus-marker-label${following ? ' following' : ''}" style="background-color: #${App.escapeHTML(color)}">${App.escapeHTML(label)}</div>`,
-                    iconSize: [34, 34],
-                    iconAnchor: [17, 17]
-                }));
+                marker.setIcon(MapIcons.bus3d({ routeId, lineColor: color, label, textColor: this.textOn(color) }));
+                MapIcons.setHeading(marker); // The new icon starts unturned
                 marker.iconKey = iconKey;
-                marker.setZIndexOffset(following ? 1000 : 0);
             }
+            MapIcons.setState(marker, { moving, following });
+            marker.setZIndexOffset(following ? 1000 : 0);
 
             marker.setPopupContent(this.popupHTML(vehicle, route));
         });
 
         this.markers.forEach((marker, vehicleId) => {
             if (!seen.has(vehicleId)) {
+                if (marker.moveFrame) cancelAnimationFrame(marker.moveFrame);
                 marker.remove();
                 this.markers.delete(vehicleId);
             }
@@ -396,7 +397,8 @@ const LiveMap = {
 
         const followed = this.followId && this.markers.get(this.followId);
         if (followed && !this.followPaused) {
-            this.map.panTo(followed.getLatLng());
+            // Pan along with the bus's glide, to where it is going
+            this.map.panTo(followed.targetLatLng || followed.getLatLng(), { duration: MapIcons.MOVE_MS / 1000 });
             this.fitPending = false;
         } else if (this.fitPending && seen.size > 0) {
             const points = [...this.markers.values()].map(m => m.getLatLng());

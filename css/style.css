@@ -972,6 +972,51 @@ body {
     line-height: 1;
 }
 
+/* Dev only: bus simulator is on (js/simulator.js) */
+.sim-badge {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 0.35rem);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2000;
+    padding: 0.15rem 0.6rem;
+    border-radius: var(--r-pill);
+    background-color: var(--signal);
+    color: var(--signal-ink);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    box-shadow: var(--shadow-marker);
+    pointer-events: none;
+}
+
+/* Bus-stop sign on the maps: rounded square with a bus (MapIcons.stop) */
+.stop-marker {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    border: 2px solid #fff; /* markers keep a white ring on any map tile */
+    box-shadow: var(--shadow-marker);
+    color: #fff;
+    cursor: pointer;
+}
+
+.stop-marker svg {
+    width: 68%;
+    height: 68%;
+}
+
+.stop-marker-sm { border-radius: 5px; }
+.stop-marker-lg { border-width: 3px; border-radius: 8px; }
+
+.stop-marker.fav {
+    background-color: var(--signal);
+    color: var(--signal-ink);
+}
+
 /* "Add a favorite" mode in the search */
 .stops-suggest-mode {
     display: flex;
@@ -1301,11 +1346,16 @@ body {
     z-index: 12;
     display: flex;
     flex-direction: column;
-    max-height: 62%;
+    max-height: 75%;
     padding: 1rem 1rem 0.9rem;
     background-color: var(--surface);
     border-radius: var(--r-sheet);
     box-shadow: var(--float);
+}
+
+/* Only the arrivals list shrinks and scrolls: the rest never squeezes or overlaps */
+.stop-sheet > :not(.sheet-body) {
+    flex-shrink: 0;
 }
 
 .sheet-head {
@@ -1399,8 +1449,9 @@ body {
 
 .sheet-body {
     flex: 1 1 auto;
-    min-height: 3rem;
+    min-height: 7rem; /* At least ~2 lines, even on a short map */
     overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--rule);
     border-radius: var(--r-box);
 }
@@ -1463,8 +1514,8 @@ body {
 }
 
 .sheet-disclaimer {
-    margin: 0.6rem 0 0.75rem;
-    font-size: var(--fs-sm);
+    margin: 0.45rem 0 0.6rem;
+    font-size: var(--fs-xs);
     color: var(--ink-soft);
 }
 
@@ -1483,12 +1534,18 @@ body {
     font-size: var(--fs-base);
 }
 
-/* Wide screens: the card floats on the left instead of across the map */
+/* Wide screens: the card is a side panel on the left, the full height of the map below the search */
 @media (min-width: 768px) {
     .stop-sheet {
         right: auto;
-        width: 400px;
-        top: auto;
+        width: 420px;
+        top: var(--sheet-top, 4.5rem); /* Set by StopsMap.openSheet below the search and chips */
+        bottom: auto;
+        max-height: calc(100% - var(--sheet-top, 4.5rem) - 0.5rem); /* Grows with the list, up to the map's bottom */
+    }
+
+    .sheet-body {
+        flex-grow: 0;
     }
 
     .stops-locate.above-sheet {
@@ -1501,26 +1558,117 @@ body {
     }
 }
 
-.bus-marker {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: 3px solid #fff; /* markers keep a white ring on any map tile */
-    box-shadow: var(--shadow-marker);
+/* Live bus (MapIcons.bus3d): top-down bus that turns to its heading, in three states:
+   .is-moving (speed lines behind it), .is-stopped (soft blue halo), .is-following (bright halo, white ring).
+   Halo and line number don't turn; the body (bus + speed lines) does. */
+.bus3d {
+    --bus-blue: #3b82f6;
+    --bus-glow: #4fb3ff;
+    position: relative;
+    width: 44px;
+    height: 44px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 14px;
-    line-height: 1;
 }
 
-.bus-marker-label {
-    width: 34px;
-    height: 34px;
-    color: #fff;
-    font-size: var(--fs-xs);
-    font-weight: 700;
-    text-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
+.bus3d-halo {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(79, 179, 255, 0.62) 0%, rgba(79, 179, 255, 0.4) 55%, rgba(79, 179, 255, 0.2) 100%);
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.8), 0 0 8px 1px rgba(79, 179, 255, 0.35);
+    opacity: 0;
+    transform: scale(0.8);
+    transition: opacity 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.bus3d-body {
+    position: relative;
+    z-index: 1;
+    width: 24px;
+    height: 42px;
+    transition: transform 0.6s ease;
+    will-change: transform;
+}
+
+.bus3d-svg {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    /* Even shadow all round, so it looks right at any heading */
+    filter: drop-shadow(0 0 2px rgba(11, 37, 64, 0.35)) drop-shadow(0 1px 1px rgba(11, 37, 64, 0.25));
+}
+
+.bus3d-trail {
+    position: absolute;
+    top: calc(100% - 3px);
+    left: 0;
+    width: 24px;
+    height: 22px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+/* Moving: speed lines, no halo */
+.bus3d.is-moving .bus3d-trail {
+    opacity: 1;
+    animation: bus3d-trail 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes bus3d-trail {
+    from { transform: translateY(0); opacity: 1; }
+    to { transform: translateY(2px); opacity: 0.65; }
+}
+
+/* Stopped: soft halo */
+.bus3d.is-stopped .bus3d-halo {
+    opacity: 1;
+    transform: scale(1);
+}
+
+/* Followed: bright halo, white ring and a slow pulse (wins over the other states) */
+.bus3d.is-following .bus3d-halo {
+    opacity: 1;
+    transform: scale(1.08);
+    background: radial-gradient(circle, rgba(79, 179, 255, 0.75) 0%, rgba(56, 160, 255, 0.5) 60%, rgba(56, 160, 255, 0.3) 100%);
+    box-shadow: 0 0 0 2.5px #fff, 0 0 14px 4px rgba(79, 179, 255, 0.75), 0 2px 6px rgba(11, 37, 64, 0.3);
+    animation: bus3d-pulse 2s ease-in-out infinite;
+}
+
+@keyframes bus3d-pulse {
+    0%, 100% { box-shadow: 0 0 0 2.5px #fff, 0 0 12px 3px rgba(79, 179, 255, 0.7), 0 2px 6px rgba(11, 37, 64, 0.3); }
+    50% { box-shadow: 0 0 0 2.5px #fff, 0 0 20px 7px rgba(79, 179, 255, 0.85), 0 2px 6px rgba(11, 37, 64, 0.3); }
+}
+
+.bus3d-label {
+    position: absolute;
+    z-index: 2;
+    top: -2px; /* Upper right, so the bus itself stays visible */
+    left: 27px;
+    min-width: 22px;
+    padding: 1px 4px;
+    border: 1.5px solid #fff;
+    border-radius: var(--r-pill);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bus3d-body,
+    .bus3d-halo {
+        transition: none;
+    }
+
+    .bus3d.is-moving .bus3d-trail,
+    .bus3d.is-following .bus3d-halo {
+        animation: none;
+    }
 }
 
 /* ---------- Line chips (one row, scrolls sideways) ---------- */
@@ -2178,11 +2326,6 @@ html {
     justify-content: flex-end;
     gap: 0.25rem;
     flex-shrink: 0;
-}
-
-.bus-marker.following {
-    border-width: 4px;
-    box-shadow: 0 0 0 4px var(--signal), 0 2px 8px rgba(0, 0, 0, 0.45);
 }
 
 /* Bus popup on the "Mapa" tab: line header, next stop, delay, vehicle */

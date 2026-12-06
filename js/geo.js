@@ -210,6 +210,17 @@ const Geo = {
     },
 
     /**
+     * Compass direction from one point to another (same approximation as distanceMeters)
+     * @returns {number} - Degrees clockwise from north, 0-360
+     */
+    bearing(lat1, lon1, lat2, lon2) {
+        const toRad = Math.PI / 180;
+        const x = (lon2 - lon1) * Math.cos(((lat1 + lat2) / 2) * toRad);
+        const y = lat2 - lat1;
+        return (Math.atan2(x, y) / toRad + 360) % 360;
+    },
+
+    /**
      * Format a distance, e.g. "350 m" or "1,2 km"
      * @param {number} meters
      * @returns {string}

@@ -249,6 +249,18 @@
                 </div>
             </div>
 
+            <!-- Only on the dev site and localhost (Simulator.available) -->
+            <div id="settingsDev" class="card mb-3" hidden>
+                <div class="card-body">
+                    <h6 class="settings-title">Programador</h6>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="settingsSimulate">
+                        <label class="form-check-label" for="settingsSimulate">Simular autocarros</label>
+                    </div>
+                    <p class="small text-muted mb-0 mt-1">Só neste ambiente de testes. Os autocarros simulados aparecem junto aos reais, nas linhas e horários verdadeiros.</p>
+                </div>
+            </div>
+
             <div class="card mb-3">
                 <div class="card-body">
                     <h6 class="settings-title">Dados da aplicação</h6>
@@ -385,9 +397,11 @@
     <!-- App Scripts -->
     <!-- ?v= is replaced with the commit hash on deploy (.github/workflows/ci-cd.yml), so no manual bump is needed -->
     <script src="js/api.js?v=9"></script>
+    <script src="js/simulator.js?v=1"></script>
     <script src="js/schedule.js?v=3"></script>
     <script src="js/storage.js?v=10"></script>
     <script src="js/geo.js?v=11"></script>
+    <script src="js/mapicons.js?v=1"></script>
     <script src="js/nearby.js?v=14"></script>
     <script src="js/stopmap.js?v=3"></script>
     <script src="js/busmap.js?v=3"></script>

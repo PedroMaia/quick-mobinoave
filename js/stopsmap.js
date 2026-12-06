@@ -8,12 +8,17 @@ const StopsMap = {
     SHEET_REFRESH_MS: 20000,
     MAX_STOP_SUGGESTIONS: 8,
     STOP_COLOR: '#198754',
+    ICON_ZOOM: 15,        // From this zoom on, stops are bus-stop signs instead of dots
 
     initialized: false,
     visible: false,
     map: null,
     markersLayer: null,
     markers: new Map(),   // stopId -> circle marker (favorites are stars in favLayer instead)
+    plainStops: [],       // Non-favorite stops drawn (dots far out, signs close up)
+    iconLayer: null,      // Bus-stop sign markers (zoom >= ICON_ZOOM, stops in view only)
+    iconMarkers: new Map(), // stopId -> sign marker
+    iconSize: null,       // Size of the drawn signs ('sm' | 'md')
     favLayer: null,       // ★ markers of the favorite stops, above the dots
     drawnFavKey: '',      // Favorite IDs the markers were drawn with
     addMode: false,       // Search picks a stop/line to add to favorites
@@ -150,13 +155,16 @@ const StopsMap = {
         }).addTo(this.map);
 
         this.markersLayer = L.layerGroup().addTo(this.map);
+        this.iconLayer = L.layerGroup().addTo(this.map); // Bus-stop signs when zoomed in (marker pane)
         this.favLayer = L.layerGroup().addTo(this.map); // L.marker: marker pane, above the canvas dots
 
-        // Dots grow as you zoom in: the overview stays readable
+        // Dots grow as you zoom in; close up they become bus-stop signs
         this.map.on('zoomend', () => {
             const radius = this.markerRadius();
             this.markers.forEach(marker => marker.setRadius(radius));
+            if (this.sheetStop) this.drawHighlight();
         });
+        this.map.on('moveend', () => this.renderIcons());
         this.map.on('dragstart', () => { this.userMoved = true; });
         // Tap on an empty spot: close whatever floats over the map
         this.map.on('click', () => {
@@ -190,6 +198,58 @@ const StopsMap = {
         };
     },
 
+    iconMode() {
+        return !!this.map && this.map.getZoom() >= this.ICON_ZOOM;
+    },
+
+    /**
+     * Zoomed in: swap the canvas dots for bus-stop signs, only for the stops in view
+     * (hundreds of DOM markers would make the overview slow)
+     */
+    renderIcons() {
+        if (!this.map || !this.iconLayer) return;
+
+        if (!this.iconMode()) {
+            if (this.iconMarkers.size > 0) {
+                this.iconLayer.clearLayers();
+                this.iconMarkers = new Map();
+            }
+            if (!this.map.hasLayer(this.markersLayer)) this.markersLayer.addTo(this.map);
+            return;
+        }
+        if (this.map.hasLayer(this.markersLayer)) this.markersLayer.remove();
+
+        const size = this.map.getZoom() >= 17 ? 'md' : 'sm';
+        if (size !== this.iconSize) {
+            this.iconLayer.clearLayers();
+            this.iconMarkers = new Map();
+            this.iconSize = size;
+        }
+
+        const bounds = this.map.getBounds().pad(0.25);
+        const inView = new Set();
+        this.plainStops.forEach(stop => {
+            const latLng = [stop.position.lat, stop.position.lon];
+            if (!bounds.contains(latLng)) return;
+            inView.add(stop.id);
+            if (this.iconMarkers.has(stop.id)) return;
+            const marker = L.marker(latLng, {
+                icon: MapIcons.stop({ color: this.STOP_COLOR, size }),
+                keyboard: false,
+                bubblingMouseEvents: false
+            })
+                .bindTooltip(App.escapeHTML(stop.name), { direction: 'top', offset: MapIcons.tooltipOffset(size) })
+                .on('click', () => this.openSheet(stop))
+                .addTo(this.iconLayer);
+            this.iconMarkers.set(stop.id, marker);
+        });
+        this.iconMarkers.forEach((marker, id) => {
+            if (inView.has(id)) return;
+            marker.remove();
+            this.iconMarkers.delete(id);
+        });
+    },
+
     /**
      * Yellow ★ pin of a favorite stop (bigger than the dots)
      */
@@ -221,7 +281,10 @@ const StopsMap = {
         this.drawnFavKey = this.favoriteKey();
         this.markersLayer.clearLayers();
         this.favLayer.clearLayers();
+        this.iconLayer.clearLayers();
         this.markers = new Map();
+        this.iconMarkers = new Map();
+        this.plainStops = [];
 
         this.shown.forEach(stop => {
             if (!stop.position) return;
@@ -241,7 +304,9 @@ const StopsMap = {
                 .on('click', () => this.openSheet(stop))
                 .addTo(this.markersLayer);
             this.markers.set(stop.id, marker);
+            this.plainStops.push(stop);
         });
+        this.renderIcons();
 
         // A line was picked: zoom to its stops (once per line, so redraws don't move the map)
         const routeId = App.selectedRouteId;
@@ -678,7 +743,7 @@ const StopsMap = {
             const latLng = [pos.lat, pos.lon];
             if (!this.userMarker) {
                 this.map.createPane('stopsUserPane');
-                this.map.getPane('stopsUserPane').style.zIndex = 450;
+                this.map.getPane('stopsUserPane').style.zIndex = 640; // Above the stop signs (marker pane, 600)
                 // Its canvas covers the whole map: let taps through to the stops below
                 this.map.getPane('stopsUserPane').style.pointerEvents = 'none';
                 this.userMarker = L.circleMarker(latLng, {
@@ -741,6 +806,7 @@ const StopsMap = {
         `;
         sheet.hidden = false;
         document.getElementById('stopsLocateBtn').classList.add('above-sheet');
+        this.fitSheetToScreen();
         this.renderFavButton();
         this.drawHighlight();
 
@@ -764,29 +830,63 @@ const StopsMap = {
     },
 
     /**
-     * Fly to a point, landing it above the card on phones
+     * Width the side card takes on wide screens (0 on phones, where it sits at the bottom)
+     */
+    sheetSideWidth() {
+        if (this.sheetCoversMap()) return 0;
+        const sheet = document.getElementById('stopSheet');
+        return sheet && !sheet.hidden ? sheet.offsetWidth + 8 : 0;
+    },
+
+    /**
+     * Fly to a point, landing it above the card on phones and right of the side card on wide screens
      * @param {Array<number>} latLng - [lat, lon]
      * @param {number} zoom
      */
     focusOn(latLng, zoom) {
-        if (!this.sheetCoversMap()) {
-            this.map.flyTo(latLng, zoom);
-            return;
-        }
         const size = this.map.getSize();
-        const point = this.map.project(latLng, zoom).add([0, size.y * 0.25]);
+        const shift = this.sheetCoversMap()
+            ? [0, size.y * 0.25]
+            : [-Math.min(this.sheetSideWidth(), size.x * 0.6) / 2, 0];
+        const point = this.map.project(latLng, zoom).add(shift);
         this.map.flyTo(this.map.unproject(point, zoom), zoom);
     },
 
     /**
-     * A stop tapped low on the map would end up under the card: pan it up
+     * A stop tapped where the card will cover it: pan it up (phones) or to the right (wide screens)
      * @param {Array<number>} latLng - [lat, lon]
      */
     keepAboveSheet(latLng) {
-        if (!this.sheetCoversMap()) return;
         const size = this.map.getSize();
-        const y = this.map.latLngToContainerPoint(latLng).y;
-        if (y > size.y * 0.35) this.map.panBy([0, y - size.y * 0.25]);
+        const pt = this.map.latLngToContainerPoint(latLng);
+        if (this.sheetCoversMap()) {
+            if (pt.y > size.y * 0.35) this.map.panBy([0, pt.y - size.y * 0.25]);
+            return;
+        }
+        const side = this.sheetSideWidth();
+        if (side > 0 && pt.x < side + 40) {
+            // Centre it in the free part of the map, right of the card
+            const freeCentre = side + (size.x - side) / 2;
+            this.map.panBy([pt.x - freeCentre, 0]);
+        }
+    },
+
+    /**
+     * Wide screens: the card starts below the search (and line chips); the map's bottom may be
+     * under the tab bar (favorites push it down), so scroll it fully into view
+     */
+    fitSheetToScreen() {
+        const screen = document.getElementById('stopsScreen');
+        const top = document.querySelector('#stopsScreen .stops-top');
+        if (!screen) return;
+        if (top) {
+            const offset = top.getBoundingClientRect().bottom - screen.getBoundingClientRect().top + 8;
+            screen.style.setProperty('--sheet-top', `${Math.round(offset)}px`);
+        }
+        const tabBar = document.querySelector('.tab-bar');
+        const visibleBottom = tabBar ? tabBar.getBoundingClientRect().top : window.innerHeight;
+        const overflow = screen.getBoundingClientRect().bottom - visibleBottom;
+        if (overflow > 1) window.scrollBy({ top: overflow + 8, behavior: 'smooth' });
     },
 
     closeSheet() {
@@ -804,12 +904,14 @@ const StopsMap = {
     drawHighlight() {
         if (!this.map || !this.sheetStop) return;
         const latLng = [this.sheetStop.position.lat, this.sheetStop.position.lon];
+        // Wider ring around a bus-stop sign than around a dot
+        const radius = this.iconMode() ? (this.map.getZoom() >= 17 ? 21 : 18) : 13;
         if (!this.highlight) {
             this.highlight = L.circleMarker(latLng, {
-                radius: 13, color: '#0b5b75', weight: 3, fill: false, interactive: false
+                radius, color: '#0b5b75', weight: 3, fill: false, interactive: false
             }).addTo(this.map);
         } else {
-            this.highlight.setLatLng(latLng);
+            this.highlight.setLatLng(latLng).setRadius(radius);
         }
     },
 

@@ -498,17 +498,15 @@ const Nearby = {
     },
 
     /**
-     * Stop marker: favorites in yellow, others in green.
+     * Stop marker: bus-stop sign, favorites in yellow, others in green.
      * bubblingMouseEvents off: a tap on a stop never reaches the map (pick mode, long-press)
      * @param {boolean} isFavorite
      */
-    markerStyle(isFavorite) {
+    markerOptions(isFavorite) {
         return {
-            radius: 7,
-            color: '#fff',
-            weight: 2,
-            fillColor: isFavorite ? '#f5b301' : '#198754',
-            fillOpacity: 1,
+            icon: MapIcons.stop({ color: '#198754', size: 'sm', favorite: isFavorite }),
+            keyboard: false,
+            zIndexOffset: isFavorite ? 500 : 0,
             bubblingMouseEvents: false
         };
     },
@@ -605,9 +603,9 @@ const Nearby = {
             this.setManualPosition(e.latlng);
         });
 
-        // Own pane + canvas so stop re-renders (shared canvas, painted in add order) never cover the dot
+        // Own pane + canvas above the stop signs (marker pane, 600) so they never cover the dot
         this.map.createPane('userPane');
-        this.map.getPane('userPane').style.zIndex = 450;
+        this.map.getPane('userPane').style.zIndex = 640;
         // Its canvas covers the whole map: let taps through to the stops below
         this.map.getPane('userPane').style.pointerEvents = 'none';
 
@@ -654,8 +652,8 @@ const Nearby = {
         for (let i = 0; i < total; i++) {
             const { stop, dist } = this.sortedStops[i];
 
-            L.circleMarker([stop.position.lat, stop.position.lon], this.markerStyle(favoriteIds.has(stop.id)))
-                .bindTooltip(`${App.escapeHTML(stop.name)} · ${Geo.formatDistance(dist)}`)
+            L.marker([stop.position.lat, stop.position.lon], this.markerOptions(favoriteIds.has(stop.id)))
+                .bindTooltip(`${App.escapeHTML(stop.name)} · ${Geo.formatDistance(dist)}`, { direction: 'top', offset: MapIcons.tooltipOffset('sm') })
                 .on('click', () => {
                     this.cancelPicking();
                     App.selectStop(stop.id);

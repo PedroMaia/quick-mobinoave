@@ -16,7 +16,7 @@ const Storage = {
     PINNED_LINES_KEY: 'mave_pinned_lines', // Lines pinned to "Acesso rápido"
     MAX_PINNED_LINES: 10,
     // Every localStorage key the app uses (for "Limpar todos os dados")
-    APP_KEYS: ['mave_favorites', 'mave_alerts', 'mave_alert_minutes', 'mave_alert_sound', 'mave_nearby_radius', 'mave_nearby_manual', 'mave_install_dismissed', 'mave_map_views', 'mave_timetable_route', 'mave_pinned_lines', 'mave_stop_sort'],
+    APP_KEYS: ['mave_favorites', 'mave_alerts', 'mave_alert_minutes', 'mave_alert_sound', 'mave_nearby_radius', 'mave_nearby_manual', 'mave_install_dismissed', 'mave_map_views', 'mave_timetable_route', 'mave_pinned_lines', 'mave_stop_sort', 'mave_simulate'],
 
     /**
      * Get favorite stops

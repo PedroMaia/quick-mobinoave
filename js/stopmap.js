@@ -40,13 +40,13 @@ const StopMap = {
         // A merged stop has one marker per side of the road
         const members = (stop.stops || [stop]).filter(s => s.position);
         members.forEach((member, i) => {
-            L.circleMarker([member.position.lat, member.position.lon], {
-                radius: 8,
-                color: '#fff',
-                weight: 3,
-                fillColor: '#dc3545',
-                fillOpacity: 1
-            }).bindTooltip(App.escapeHTML(members.length > 1 ? `${member.name} · lado ${i + 1}` : member.name)).addTo(this.map);
+            L.marker([member.position.lat, member.position.lon], {
+                icon: MapIcons.stop({ color: '#dc3545', size: 'lg' }),
+                keyboard: false
+            }).bindTooltip(
+                App.escapeHTML(members.length > 1 ? `${member.name} · lado ${i + 1}` : member.name),
+                { direction: 'top', offset: MapIcons.tooltipOffset('lg') }
+            ).addTo(this.map);
         });
 
         if (members.length > 1) {

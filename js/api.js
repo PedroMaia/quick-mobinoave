@@ -146,6 +146,18 @@ const MaveAPI = {
             params.routeId = routeId;
         }
 
+        // Dev/localhost only: add simulated buses to the real ones (js/simulator.js)
+        if (window.Simulator && Simulator.active()) {
+            const [real, simulated] = await Promise.all([
+                this.fetchAPI('/locations', params).catch(error => {
+                    console.error('Real bus locations failed, showing only simulated buses:', error);
+                    return [];
+                }),
+                Simulator.locations(routeId)
+            ]);
+            return [...(Array.isArray(real) ? real : []), ...simulated];
+        }
+
         return await this.fetchAPI('/locations', params);
     },
 
@@ -156,6 +168,7 @@ const MaveAPI = {
      * @returns {Promise<object>} - Vehicle details with journey and circulations
      */
     async getVehicleDetails(vehicleId) {
+        if (String(vehicleId).startsWith('sim-') && window.Simulator) return Simulator.details(vehicleId);
         return await this.fetchAPI(`/locations/${vehicleId}`);
     },
 

@@ -1,0 +1,24 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - generic [ref=e4]:
+        - heading "Paragens" [level=1] [ref=e5]
+        - paragraph [ref=e6]: MAVE · Vale do Ave
+      - button "Definições" [ref=e7] [cursor=pointer]
+    - generic [ref=e12]:
+      - generic [ref=e14]:
+        - search [ref=e15]:
+          - combobox "Pesquisar paragens" [ref=e19]
+        - button "Filtrar por linha" [ref=e20] [cursor=pointer]
+      - status [ref=e23]:
+        - generic [ref=e25]: A carregar paragens...
+        - button "Fechar" [ref=e26] [cursor=pointer]: ✕
+      - button "A minha localização" [ref=e27] [cursor=pointer]
+    - text: ✓
+  - navigation "Navegação principal" [ref=e32]:
+    - tablist [ref=e33]:
+      - tab "Paragens" [selected] [ref=e34] [cursor=pointer]
+      - tab "Perto" [ref=e39] [cursor=pointer]
+      - tab "Mapa" [ref=e44] [cursor=pointer]
+      - tab "Linhas" [ref=e49] [cursor=pointer]
+      - tab "Horários" [ref=e55] [cursor=pointer]

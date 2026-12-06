@@ -24,6 +24,8 @@ const Settings = {
                 Alerts.saveSound(e.target.value);
             } else if (id === 'settingsMinutes') {
                 Alerts.saveLastMinutes(parseInt(e.target.value, 10));
+            } else if (id === 'settingsSimulate') {
+                Simulator.setEnabled(e.target.checked);
             } else if (id === 'settingsRadius') {
                 Nearby.radius = parseInt(e.target.value, 10);
                 Nearby.saveRadius();
@@ -93,6 +95,10 @@ const Settings = {
     },
 
     render() {
+        const dev = document.getElementById('settingsDev');
+        dev.hidden = !Simulator.available;
+        document.getElementById('settingsSimulate').checked = Simulator.active();
+
         const sound = document.getElementById('settingsSound');
         sound.innerHTML = Object.entries(Alerts.SOUNDS)
             .map(([id, s]) => `<option value="${id}">${App.escapeHTML(s.label)}</option>`)

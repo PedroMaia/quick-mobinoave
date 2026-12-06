@@ -60,13 +60,10 @@ const BusMap = {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         }).addTo(this.map);
 
-        this.stopMarker = L.circleMarker(stopLatLng, {
-            radius: 8,
-            color: '#fff',
-            weight: 3,
-            fillColor: '#dc3545',
-            fillOpacity: 1
-        }).bindTooltip(App.escapeHTML(stop.name)).addTo(this.map);
+        this.stopMarker = L.marker(stopLatLng, {
+            icon: MapIcons.stop({ color: '#dc3545', size: 'lg' }),
+            keyboard: false
+        }).bindTooltip(App.escapeHTML(stop.name), { direction: 'top', offset: MapIcons.tooltipOffset('lg') }).addTo(this.map);
 
         this.update(route.liveData || [], true);
     },
@@ -82,6 +79,16 @@ const BusMap = {
             ? routes.find(r => r.key === this.route.key)
             : routes.find(r => r.id === this.route.id);
         if (route) this.update(route.liveData || [], false);
+    },
+
+    /**
+     * Decoded route shape, kept per encoded string (each bus refresh asks again)
+     */
+    shapePoints(encoded) {
+        if (!encoded) return null;
+        if (!this.decodedShapes) this.decodedShapes = new Map();
+        if (!this.decodedShapes.has(encoded)) this.decodedShapes.set(encoded, Geo.decodePolyline(encoded));
+        return this.decodedShapes.get(encoded);
     },
 
     /**
@@ -116,23 +123,25 @@ const BusMap = {
             let marker = this.busMarkers.get(arrival.vehicleId);
 
             if (marker) {
-                marker.setLatLng(latLng).setPopupContent(label);
+                const moved = MapIcons.moveMarker(marker, latLng); // Glides and turns the way it went
+                MapIcons.setState(marker, { moving: moved && !arrival.waiting });
+                marker.setPopupContent(label);
             } else {
-                // DOM marker: drawn above the canvas route line and stop
+                // DOM marker: drawn above the canvas route line and the stop sign
                 marker = L.marker(latLng, {
-                    icon: L.divIcon({
-                        className: '',
-                        html: `<div class="bus-marker" style="background-color: ${color}">🚌</div>`,
-                        iconSize: [30, 30],
-                        iconAnchor: [15, 15]
-                    })
+                    icon: MapIcons.bus3d({ routeId: this.route.id }),
+                    zIndexOffset: 1000
                 }).bindPopup(label).addTo(this.map);
+                // Not moved yet: point it along its route, shown as stopped until it moves
+                MapIcons.setHeading(marker, MapIcons.headingOnShape(this.shapePoints(arrival.shape), latLng));
+                MapIcons.setState(marker, { moving: false });
                 this.busMarkers.set(arrival.vehicleId, marker);
             }
         });
 
         this.busMarkers.forEach((marker, vehicleId) => {
             if (!seen.has(vehicleId)) {
+                if (marker.moveFrame) cancelAnimationFrame(marker.moveFrame);
                 marker.remove();
                 this.busMarkers.delete(vehicleId);
             }
@@ -161,6 +170,8 @@ const BusMap = {
      */
     destroy() {
         this.request++;
+        this.busMarkers.forEach(marker => { if (marker.moveFrame) cancelAnimationFrame(marker.moveFrame); });
+        this.decodedShapes = null;
         if (this.map) this.map.remove();
         this.map = null;
         this.route = null;
