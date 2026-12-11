@@ -1028,7 +1028,7 @@ const StopsMap = {
             if (live.length > 0) {
                 times = live.slice(0, 2).map(arrival => `
                     <span class="sheet-time live">
-                        <span class="live-dot" aria-hidden="true"></span>${arrival.dueInMinutes === 0 ? 'A chegar' : `${arrival.waiting ? '~' : ''}${arrival.dueInMinutes} min`}
+                        <span class="live-dot" aria-hidden="true"></span>${arrival.late ? 'Atrasado' : arrival.dueInMinutes === 0 ? 'A chegar' : `${arrival.waiting ? '~' : ''}${arrival.dueInMinutes} min`}
                     </span>
                 `).join('');
             } else {

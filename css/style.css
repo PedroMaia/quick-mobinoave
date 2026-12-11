@@ -547,6 +547,19 @@ body {
     margin-top: 0.5rem;
 }
 
+/* Past its scheduled time but not here yet */
+.live-countdown.late {
+    background-color: var(--stop-tint);
+    color: var(--late);
+    border-radius: var(--r-sign);
+    padding: 0.35rem 0.6rem;
+    font-size: var(--fs-lg);
+}
+
+.arrivals-note-late {
+    color: var(--late);
+}
+
 /* Bus not yet on its way: time from the timetable, not live */
 .arrivals-note-waiting {
     color: var(--ink-soft);

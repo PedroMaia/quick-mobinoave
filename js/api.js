@@ -177,8 +177,9 @@ const MaveAPI = {
      * (used by the stop page, the alerts and the bus map)
      * @param {string} routeId - Route ID
      * @param {string} stopId - Stop ID (matches circulations[].stage.id)
-     * @returns {Promise<Array>} - [{ vehicleId, dueInMinutes, waiting, departsAt, position, shape, color, stopSequence, currentStopSequence }]
+     * @returns {Promise<Array>} - [{ vehicleId, dueInMinutes, waiting, late, departsAt, position, shape, color, stopSequence, currentStopSequence }]
      *   waiting: bus still at the start of the line (dueInMinutes from the timetable); departsAt: its start time
+     *   late: scheduled time at the stop is past but the bus hasn't reached it (dueInMinutes 0; lateBySeconds when known)
      */
     async getArrivals(routeId, stopId) {
         const result = await this.getArrivalsAtStops(routeId, [stopId]);
@@ -222,6 +223,31 @@ const MaveAPI = {
 
                 // dueInMinutes is only present on stops the bus hasn't reached yet
                 const circ = circs.find(c => c.dueInMinutes !== undefined);
+
+                // Late bus: once the scheduled time is gone the API drops dueInMinutes,
+                // but the bus hasn't reached this stop yet. Keep it listed as "atrasado".
+                const current = vehicle.currentStopSequence || 0;
+                const ahead = !circ && typeof vehicle.currentStopSequence === 'number' && circs.find(c => typeof c.sequence === 'number' && c.sequence >= current);
+                const atStart = vehicle.status === 'idleAt' && current <= 1;
+                if (ahead && !atStart) {
+                    const scheduled = typeof ahead.arrivalTime === 'number' ? ahead.arrivalTime
+                        : typeof ahead.departureTime === 'number' ? ahead.departureTime : null;
+                    arrivals.push({
+                        vehicleId: vehicle.id,
+                        dueInMinutes: 0,
+                        waiting: false,
+                        late: true,
+                        lateBySeconds: scheduled !== null ? Math.max(0, nowSeconds - scheduled) : null,
+                        departsAt: null,
+                        position: vehicle.position,
+                        shape: vehicle.journey.shape || null,
+                        color: vehicle.route && vehicle.route.color,
+                        stopSequence: ahead.sequence,
+                        currentStopSequence: vehicle.currentStopSequence
+                    });
+                    return;
+                }
+
                 if (!circ) {
                     // Already passed on this trip: keep it for a while so the stop page can say so
                     const done = circs
@@ -250,11 +276,15 @@ const MaveAPI = {
                     dueInMinutes = Math.max(circ.dueInMinutes, Math.ceil((circ.departureTime - nowSeconds) / 60));
                     waiting = true;
                 }
+                // Negative countdown = past its time but not here yet
+                const late = !waiting && dueInMinutes < 0;
+                dueInMinutes = Math.max(0, dueInMinutes);
 
                 arrivals.push({
                     vehicleId: vehicle.id,
                     dueInMinutes,
                     waiting,
+                    late,
                     departsAt: waiting && typeof journey.startTime === 'number' ? journey.startTime : null,
                     position: vehicle.position,
                     shape: vehicle.journey.shape || null,

@@ -946,7 +946,9 @@ const App = {
 
                         ${hasLiveData ? `
                             <div class="arrivals" aria-label="Próximos autocarros">
-                                ${route.liveData.map((live, i) => live.dueInMinutes === 0
+                                ${route.liveData.map((live, i) => live.late
+                                    ? `<span class="live-countdown late">Atrasado</span>`
+                                    : live.dueInMinutes === 0
                                     ? `<span class="live-countdown now">A chegar</span>`
                                     : `<span class="live-countdown${i === 0 ? ' next' : ''}">${live.waiting ? '~' : ''}${live.dueInMinutes}<span class="unit">min</span></span>`
                                 ).join('')}
@@ -955,6 +957,8 @@ const App = {
                                 <div class="arrivals-note arrivals-note-waiting">
                                     Autocarro à espera de partir do início da linha${route.liveData[0].departsAt !== null ? ` (sai às ${this.formatTime(route.liveData[0].departsAt)})` : ''}
                                 </div>
+                            ` : route.liveData[0].late ? `
+                                <div class="arrivals-note arrivals-note-late"><span class="live-dot" aria-hidden="true"></span>Autocarro atrasado · ainda não passou nesta paragem</div>
                             ` : `
                                 <div class="arrivals-note"><span class="live-dot" aria-hidden="true"></span>Em tempo real</div>
                             `}

@@ -338,7 +338,7 @@ const FavHome = {
         let times;
         if (live.length > 0) {
             times = live.slice(0, 2).map(a => `
-                <span class="fav-time live"><span class="live-dot" aria-hidden="true"></span>${a.dueInMinutes === 0 ? 'A chegar' : `${a.waiting ? '~' : ''}${a.dueInMinutes} min`}</span>
+                <span class="fav-time live"><span class="live-dot" aria-hidden="true"></span>${a.late ? 'Atrasado' : a.dueInMinutes === 0 ? 'A chegar' : `${a.waiting ? '~' : ''}${a.dueInMinutes} min`}</span>
             `).join('');
         } else {
             times = App.getNextJourneys(route.journeys, 2).map(t => `<span class="fav-time">${t}</span>`).join('');

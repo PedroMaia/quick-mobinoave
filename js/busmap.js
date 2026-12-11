@@ -119,7 +119,7 @@ const BusMap = {
             seen.add(arrival.vehicleId);
 
             const latLng = [arrival.position.lat, arrival.position.lon];
-            const label = `${App.escapeHTML(this.route.nameShort)} · ${arrival.dueInMinutes === 0 ? 'a chegar' : `chega em ${arrival.dueInMinutes} min`}`;
+            const label = `${App.escapeHTML(this.route.nameShort)} · ${arrival.late ? 'atrasado' : arrival.dueInMinutes === 0 ? 'a chegar' : `chega em ${arrival.dueInMinutes} min`}`;
             let marker = this.busMarkers.get(arrival.vehicleId);
 
             if (marker) {
