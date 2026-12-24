@@ -16,6 +16,7 @@ const Simulator = {
     available: /\/dev\//.test(location.pathname) || ['localhost', '127.0.0.1'].includes(location.hostname),
     lines: new Map(),       // routeId -> Promise<Array<trip>> (one trip per direction)
     seeded: null,           // Promise of the first SEED_LINES lines
+    stopIndex: null,        // Promise<Map<stopId, Array<route>>>, see stopRoutes
 
     active() {
         if (!this.available) return false;
@@ -36,6 +37,12 @@ const Simulator = {
         // Show the change now where live data is on screen; the rest catches up on its next refresh
         if (window.App && App.currentStop && typeof App.refreshStopData === 'function') App.refreshStopData();
         if (window.StopsMap && StopsMap.sheetStop) StopsMap.loadSheet();
+        if (window.FavHome) {
+            FavHome.live = new Map();
+            FavHome.commute = null;
+            FavHome.forceRefresh();
+        }
+        if (window.LiveMap) LiveMap.lookupAt = 0; // Find the lines of the new buses right away
     },
 
     init() {
@@ -115,6 +122,41 @@ const Simulator = {
         };
     },
 
+    /**
+     * Lines that serve a stop, for when the API lists none (no trips left today).
+     * The first call reads the stops of every line; after that it's cached.
+     */
+    async stopRoutes(stopId) {
+        if (!this.stopIndex) {
+            this.stopIndex = this.buildStopIndex().catch(error => {
+                console.error('Simulator: could not index the stops', error);
+                this.stopIndex = null; // Try again next time
+                return new Map();
+            });
+        }
+        const routes = (await this.stopIndex).get(String(stopId)) || [];
+        return routes.map(route => ({ ...route, journeys: [] }));
+    },
+
+    async buildStopIndex() {
+        const routes = await MaveAPI.getRoutes();
+        const index = new Map();
+        let next = 0;
+        const worker = async () => {
+            while (next < routes.length) {
+                const route = routes[next++];
+                const stopIds = await MaveAPI.getRouteStops(route.id).catch(() => []);
+                stopIds.forEach(id => {
+                    const key = String(id);
+                    if (!index.has(key)) index.set(key, []);
+                    index.get(key).push(route);
+                });
+            }
+        };
+        await Promise.all(Array.from({ length: 6 }, worker));
+        return index;
+    },
+
     // ---------- Model ----------
 
     async seed() {
@@ -164,26 +206,77 @@ const Simulator = {
             const circs = (details.circulations || [])
                 .filter(c => c.stage && c.stage.position)
                 .sort((a, b) => a.sequence - b.sequence);
-            if (circs.length < 2) return null;
+            const path = details.shape ? Geo.decodePolyline(details.shape) : [];
+            return this.makeTrips(routeInfo, { ...journey, shape: details.shape }, circs, path);
+        }));
+        const real = trips.flat();
+        return real.length > 0 ? real : this.tripsWithoutTimetable(routeInfo, route);
+    },
 
-            const id = `sim-${routeId}-${journey.direction}`;
-            const hash = this.hash(id);
-            const offsets = this.offsetsOf(circs);
-            const duration = offsets[offsets.length - 1];
-            const cycle = duration + this.LAYOVER_S;
+    /**
+     * Two buses of one trip, half a loop apart, so most stops have one on its way
+     */
+    makeTrips(routeInfo, journey, circs, path) {
+        if (circs.length < 2) return [];
+        const stopsAt = this.stopsAlong(circs, path);
+        const offsets = this.offsetsOf(circs);
+        const duration = offsets[offsets.length - 1];
+        const cycle = duration + this.LAYOVER_S;
+        const base = `sim-${routeInfo.id}-${journey.direction}`;
+        const phase = (this.hash(base) % 997) / 997 * cycle; // Lines and directions don't run in step
+        return [0, 1].map(n => {
+            const id = `${base}-${n}`;
             return {
                 id,
                 route: routeInfo,
-                journey: { ...journey, shape: details.shape, direction: journey.direction },
+                journey,
                 circs,
+                path,
+                stopsAt,
                 offsets,
                 duration,
                 cycle,
-                phase: (hash % 997) / 997 * cycle, // Lines and directions don't run in step
-                delay: this.DELAYS_S[hash % this.DELAYS_S.length]
+                phase: phase + n * cycle / 2,
+                delay: this.DELAYS_S[this.hash(id) % this.DELAYS_S.length]
             };
-        }));
-        return trips.filter(Boolean);
+        });
+    },
+
+    /**
+     * Metres along the path of each stop, so the bus follows the road between them
+     * @returns {Array<number>|null} - null when the path doesn't fit the stops (straight lines instead)
+     */
+    stopsAlong(circs, path) {
+        if (!path || path.length < 2) return null;
+        const along = [];
+        let from = 0;
+        for (const c of circs) {
+            const snap = Geo.snapToPath(path, c.stage.position.lat, c.stage.position.lon, from);
+            if (!snap || snap.off > 300) return null;
+            from = snap.at;
+            along.push(from);
+        }
+        return along;
+    },
+
+    /**
+     * No trips today: run the line's stops in the order they come along its path, there and back.
+     * The API doesn't say which stops belong to each direction, so both serve all of them.
+     */
+    tripsWithoutTimetable(routeInfo, route) {
+        const stages = (route && route.stops || []).map(s => s.stage).filter(s => s && s.position);
+        const points = route && route.shape ? Geo.decodePolyline(route.shape) : [];
+        const ordered = stages
+            .map(stage => ({ stage, at: points.length > 1 ? Geo.snapToPath(points, stage.position.lat, stage.position.lon).at : 0 }))
+            .sort((a, b) => a.at - b.at)
+            .map(s => s.stage);
+
+        return [0, 1].flatMap(direction => {
+            const circs = (direction === 0 ? ordered : [...ordered].reverse())
+                .map((stage, i) => ({ sequence: i + 1, stage }));
+            const journey = { id: 'sim', name: routeInfo.name, direction, shape: direction === 0 ? route && route.shape : null };
+            return this.makeTrips(routeInfo, journey, circs, direction === 0 ? points : [...points].reverse());
+        });
     },
 
     /**
@@ -211,12 +304,16 @@ const Simulator = {
         let cur = 0;
         while (cur < trip.offsets.length - 1 && trip.offsets[cur + 1] <= t) cur++;
 
-        const a = trip.circs[cur].stage.position;
-        let position = { lat: a.lat, lon: a.lon };
-        if (cur < trip.circs.length - 1) {
-            const b = trip.circs[cur + 1].stage.position;
-            const span = trip.offsets[cur + 1] - trip.offsets[cur];
-            const f = span > 0 ? (t - trip.offsets[cur]) / span : 0;
+        const next = Math.min(cur + 1, trip.circs.length - 1);
+        const span = trip.offsets[next] - trip.offsets[cur];
+        const f = span > 0 ? (t - trip.offsets[cur]) / span : 0;
+        let position;
+        if (trip.stopsAt) {
+            const { lat, lon } = Geo.pointOnPath(trip.path, trip.stopsAt[cur] + (trip.stopsAt[next] - trip.stopsAt[cur]) * f);
+            position = { lat, lon };
+        } else {
+            const a = trip.circs[cur].stage.position;
+            const b = trip.circs[next].stage.position;
             position = { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f };
         }
 

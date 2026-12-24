@@ -269,6 +269,82 @@ const Geo = {
         return points;
     },
 
+    pathLengthsCache: new WeakMap(), // points array -> metres from the start to each point
+
+    pathLengths(points) {
+        let lengths = this.pathLengthsCache.get(points);
+        if (!lengths) {
+            lengths = [0];
+            for (let i = 1; i < points.length; i++) {
+                const [a, b] = [points[i - 1], points[i]];
+                lengths.push(lengths[i - 1] + this.distanceMeters(a[0], a[1], b[0], b[1]));
+            }
+            this.pathLengthsCache.set(points, lengths);
+        }
+        return lengths;
+    },
+
+    /**
+     * Closest place on a path (decoded shape)
+     * @param {Array<[number, number]>} points - At least 2
+     * @param {number} from - Only look from this many metres along the path. It then takes the first
+     *   pass near the point, as a route may use the same road twice.
+     * @returns {{ lat: number, lon: number, at: number, off: number }} - at: metres along the path, off: metres away from it
+     */
+    snapToPath(points, lat, lon, from = null) {
+        const lengths = this.pathLengths(points);
+        const kx = Math.cos(lat * Math.PI / 180); // Degrees of longitude are shorter than of latitude
+        let best = null;
+        for (let i = 0; i < points.length - 1; i++) {
+            if (from !== null) {
+                if (lengths[i + 1] < from) continue;
+                if (best && best.off < 60 && lengths[i] > best.at + 500) break;
+            }
+            const [a, b] = [points[i], points[i + 1]];
+            const dx = (b[1] - a[1]) * kx;
+            const dy = b[0] - a[0];
+            const len2 = dx * dx + dy * dy;
+            let f = len2 > 0 ? (((lon - a[1]) * kx) * dx + (lat - a[0]) * dy) / len2 : 0;
+            f = Math.max(0, Math.min(1, f));
+            const span = lengths[i + 1] - lengths[i];
+            if (from !== null && span > 0) f = Math.max(f, Math.min(1, (from - lengths[i]) / span));
+            const at = [a[0] + dy * f, a[1] + (b[1] - a[1]) * f];
+            const off = this.distanceMeters(lat, lon, at[0], at[1]);
+            if (!best || off < best.off) best = { lat: at[0], lon: at[1], at: lengths[i] + span * f, off };
+        }
+        return best;
+    },
+
+    /**
+     * Place and direction of travel at a distance along a path
+     * @param {number} at - Metres from the start
+     * @returns {{ lat: number, lon: number, heading: number }}
+     */
+    pointOnPath(points, at) {
+        const lengths = this.pathLengths(points);
+        let i = 0;
+        while (i < points.length - 2 && lengths[i + 1] <= at) i++;
+        const [a, b] = [points[i], points[i + 1]];
+        const span = lengths[i + 1] - lengths[i];
+        const f = span > 0 ? Math.max(0, Math.min(1, (at - lengths[i]) / span)) : 0;
+        return {
+            lat: a[0] + (b[0] - a[0]) * f,
+            lon: a[1] + (b[1] - a[1]) * f,
+            heading: this.bearing(a[0], a[1], b[0], b[1])
+        };
+    },
+
+    /**
+     * Background tiles, the same on every map (softened in style.css, light in both themes)
+     * @param {L.Map} map
+     */
+    addTiles(map) {
+        return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map);
+    },
+
     /**
      * Lazy-load Leaflet (CSS + JS) once
      * @returns {Promise<object>} - The global L object

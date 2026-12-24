@@ -7,7 +7,8 @@
 const StopsMap = {
     SHEET_REFRESH_MS: 20000,
     MAX_STOP_SUGGESTIONS: 8,
-    STOP_COLOR: '#198754',
+    STOP_COLOR: '#0b5b75', // Same teal as --bus (canvas can't read CSS tokens)
+    expanded: false,      // Full map; otherwise a preview below the favorites cards
     ICON_ZOOM: 15,        // From this zoom on, stops are bus-stop signs instead of dots
 
     initialized: false,
@@ -109,6 +110,11 @@ const StopsMap = {
             if (e.target.closest('[data-chip-clear-line]')) App.setRouteFilter(null);
         });
 
+        document.getElementById('stopsExpandBtn').addEventListener('click', () => {
+            this.setExpanded(!this.expanded);
+            if (this.expanded) this.scrollToMap();
+            else window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
         document.getElementById('stopsLocateBtn').addEventListener('click', () => this.locate());
         document.getElementById('stopsToast').addEventListener('click', (e) => {
             if (e.target.closest('[data-toast-close]')) this.hideToast();
@@ -149,10 +155,7 @@ const StopsMap = {
         }).setView(Nearby.REGION_CENTER, Nearby.REGION_ZOOM);
 
         L.control.zoom({ position: 'bottomleft' }).addTo(this.map);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        }).addTo(this.map);
+        Geo.addTiles(this.map);
 
         this.markersLayer = L.layerGroup().addTo(this.map);
         this.iconLayer = L.layerGroup().addTo(this.map); // Bus-stop signs when zoomed in (marker pane)
@@ -234,7 +237,7 @@ const StopsMap = {
             inView.add(stop.id);
             if (this.iconMarkers.has(stop.id)) return;
             const marker = L.marker(latLng, {
-                icon: MapIcons.stop({ color: this.STOP_COLOR, size }),
+                icon: MapIcons.stop({ size }),
                 keyboard: false,
                 bubblingMouseEvents: false
             })
@@ -272,6 +275,8 @@ const StopsMap = {
      */
     render(stops) {
         this.shown = stops || [];
+        if (App.selectedRouteId) this.expanded = true; // A line was picked: its stops need the full map
+        this.applyLayout();
         this.renderChips();
         this.renderFilterPanel();
         FavHome.update(); // Stops (and their names) may only now be loaded
@@ -345,9 +350,50 @@ const StopsMap = {
      * Favorites changed: swap dots and stars, redraw the favorites section
      */
     refreshFavorites() {
+        this.applyLayout();
         if (this.map && this.favoriteKey() !== this.drawnFavKey) this.render(this.shown);
         if (this.sheetStop) this.renderFavButton();
         FavHome.render();
+    },
+
+    /**
+     * Full map with search, or the small preview below the favorites
+     * @param {boolean} expanded
+     */
+    setExpanded(expanded) {
+        this.expanded = expanded;
+        if (!expanded) {
+            this.stopAddMode();
+            this.closeSuggest();
+            this.toggleFilterPanel(false);
+            if (this.sheetStop) this.closeSheet();
+            if (App.selectedRouteId) App.setRouteFilter(null);
+        }
+        this.applyLayout();
+    },
+
+    /**
+     * Without favorites there is nothing above the map: it is always full
+     */
+    applyLayout() {
+        const screen = document.getElementById('stopsScreen');
+        const hasCards = Storage.getFavorites().length > 0 || Storage.getPinnedLines().length > 0;
+        const preview = hasCards && !this.expanded;
+        const btn = document.getElementById('stopsExpandBtn');
+        btn.hidden = !hasCards;
+        btn.textContent = preview ? 'Ver no mapa' : 'Reduzir mapa';
+        if (screen.classList.contains('preview') === preview) return;
+        screen.classList.toggle('preview', preview);
+        if (this.map) this.map.invalidateSize();
+    },
+
+    /**
+     * Search field above the favorites cards: open the full map with the keyboard up
+     */
+    startSearch() {
+        this.setExpanded(true);
+        document.getElementById('stopsSearch').focus({ preventScroll: true });
+        this.scrollToMap();
     },
 
     /**
@@ -584,6 +630,7 @@ const StopsMap = {
     startAddMode() {
         const input = document.getElementById('stopsSearch');
         if (!input) return;
+        this.setExpanded(true); // The search is hidden in the preview
         this.addMode = true;
         this.toggleFilterPanel(false);
         if (this.sheetStop) this.closeSheet();
@@ -775,6 +822,10 @@ const StopsMap = {
      * @param {object} options - { routeIds (filtered favorite), fly (centre the map), note }
      */
     openSheet(stop, options = {}) {
+        if (!this.expanded) {
+            this.setExpanded(true); // The card doesn't fit in the preview
+            this.scrollToMap();
+        }
         this.closeSuggest();
         this.toggleFilterPanel(false);
         this.sheetStop = stop;
@@ -782,6 +833,11 @@ const StopsMap = {
 
         const codes = stop.stops.map(s => `<span class="sheet-code">${App.escapeHTML(s.nameShort)}</span>`).join('');
         const { lat, lon } = stop.position;
+        const me = this.userMarker && this.userMarker.getLatLng();
+        if (me) {
+            const dist = Geo.distanceMeters(me.lat, me.lng, lat, lon);
+            options.distance = `${Geo.formatDistance(dist)} de si, ~${Geo.walkMinutes(dist)} min a pé`;
+        }
         const sheet = document.getElementById('stopSheet');
         sheet.innerHTML = `
             <div class="sheet-head">
@@ -790,6 +846,7 @@ const StopsMap = {
                 <button type="button" class="sheet-icon-btn" data-sheet="close" aria-label="Fechar">✕</button>
             </div>
             ${options.note ? `<p class="sheet-note-top">${App.escapeHTML(options.note)}</p>` : ''}
+            ${options.distance ? `<p class="sheet-note-top">${options.distance}</p>` : ''}
             <div class="sheet-codes">${codes}</div>
             <div class="sheet-section">
                 <span>Chegadas</span>
@@ -904,8 +961,8 @@ const StopsMap = {
     drawHighlight() {
         if (!this.map || !this.sheetStop) return;
         const latLng = [this.sheetStop.position.lat, this.sheetStop.position.lon];
-        // Wider ring around a bus-stop sign than around a dot
-        const radius = this.iconMode() ? (this.map.getZoom() >= 17 ? 21 : 18) : 13;
+        // Around the ★, around the tip of a pin, or around a dot
+        const radius = Storage.isFavorite(this.sheetStop.id) ? 19 : this.iconMode() ? 9 : 13;
         if (!this.highlight) {
             this.highlight = L.circleMarker(latLng, {
                 radius, color: '#0b5b75', weight: 3, fill: false, interactive: false
@@ -1026,11 +1083,7 @@ const StopsMap = {
 
             let times;
             if (live.length > 0) {
-                times = live.slice(0, 2).map(arrival => `
-                    <span class="sheet-time live">
-                        <span class="live-dot" aria-hidden="true"></span>${arrival.late ? 'Atrasado' : arrival.dueInMinutes === 0 ? 'A chegar' : `${arrival.waiting ? '~' : ''}${arrival.dueInMinutes} min`}
-                    </span>
-                `).join('');
+                times = live.slice(0, 2).map(arrival => App.liveTimeHTML(arrival, 'sheet-time')).join('');
             } else {
                 const scheduled = App.getNextJourneys(route.journeys, 2);
                 times = scheduled.length > 0

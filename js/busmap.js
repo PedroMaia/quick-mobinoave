@@ -55,13 +55,10 @@ const BusMap = {
         const stopLatLng = [stop.position.lat, stop.position.lon];
         this.map = L.map('busMap', { preferCanvas: true, zoomSnap: 0.25 }).setView(stopLatLng, 15);
 
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        }).addTo(this.map);
+        Geo.addTiles(this.map);
 
         this.stopMarker = L.marker(stopLatLng, {
-            icon: MapIcons.stop({ color: '#dc3545', size: 'lg' }),
+            icon: MapIcons.stop({ size: 'lg' }),
             keyboard: false
         }).bindTooltip(App.escapeHTML(stop.name), { direction: 'top', offset: MapIcons.tooltipOffset('lg') }).addTo(this.map);
 
@@ -118,22 +115,23 @@ const BusMap = {
             if (!arrival.position) return;
             seen.add(arrival.vehicleId);
 
-            const latLng = [arrival.position.lat, arrival.position.lon];
+            const path = this.shapePoints(arrival.shape);
+            const latLng = MapIcons.onRoad(path, [arrival.position.lat, arrival.position.lon]);
             const label = `${App.escapeHTML(this.route.nameShort)} · ${arrival.late ? 'atrasado' : arrival.dueInMinutes === 0 ? 'a chegar' : `chega em ${arrival.dueInMinutes} min`}`;
             let marker = this.busMarkers.get(arrival.vehicleId);
 
             if (marker) {
-                const moved = MapIcons.moveMarker(marker, latLng); // Glides and turns the way it went
+                const moved = MapIcons.moveMarker(marker, latLng, path); // Glides and turns the way it went
                 MapIcons.setState(marker, { moving: moved && !arrival.waiting });
                 marker.setPopupContent(label);
             } else {
                 // DOM marker: drawn above the canvas route line and the stop sign
                 marker = L.marker(latLng, {
-                    icon: MapIcons.bus3d({ routeId: this.route.id }),
+                    icon: MapIcons.bus({ label: this.route.nameShort }),
                     zIndexOffset: 1000
                 }).bindPopup(label).addTo(this.map);
                 // Not moved yet: point it along its route, shown as stopped until it moves
-                MapIcons.setHeading(marker, MapIcons.headingOnShape(this.shapePoints(arrival.shape), latLng));
+                MapIcons.setHeading(marker, MapIcons.headingOnShape(path, latLng));
                 MapIcons.setState(marker, { moving: false });
                 this.busMarkers.set(arrival.vehicleId, marker);
             }

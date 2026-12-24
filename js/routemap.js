@@ -62,10 +62,7 @@ const RouteMap = {
 
         this.paths = paths;
         this.map = L.map('lineRouteMap', { preferCanvas: true, zoomSnap: 0.25 });
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        }).addTo(this.map);
+        Geo.addTiles(this.map);
 
         this.renderDirections();
         this.draw();

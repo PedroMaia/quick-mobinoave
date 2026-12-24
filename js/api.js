@@ -64,10 +64,15 @@ const MaveAPI = {
      * @returns {Promise<Array>} - Array of routes with journeys
      */
     async getStopRoutes(stopId) {
-        return await this.fetchAPI(`/stops/${stopId}/routes`, {
+        const routes = await this.fetchAPI(`/stops/${stopId}/routes`, {
             shape: 'false',
             passengerInfo: 'true'
         });
+        // Dev/localhost only: no lines left today, so simulate the ones that usually stop here
+        if (Array.isArray(routes) && routes.length === 0 && window.Simulator && Simulator.active()) {
+            return Simulator.stopRoutes(stopId);
+        }
+        return routes;
     },
 
     /**

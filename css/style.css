@@ -8,16 +8,26 @@
 /* ---------- Tokens ---------- */
 :root {
     --ink: #15242c;          /* text */
-    --ink-soft: #55666e;     /* secondary text (5:1 on paper) */
-    --paper: #eef2f3;        /* page background: granite grey */
-    --surface: #ffffff;      /* cards, inputs */
-    --rule: #d4dcdf;         /* borders */
+    --ink-soft: #465860;     /* secondary text */
+    --paper: #dbe8ec;        /* page background: pale river blue */
+    --surface: #f7fbfc;      /* cards, inputs */
+    --rule: #b9ced5;         /* borders */
     --ave: #0b5b75;          /* primary: the river Ave */
-    --ave-tint: #e1eef2;     /* soft primary background */
+    --ave-tint: #d2e6ec;     /* soft primary background */
+
+    /* The dark frame around the content: header, status card, tab bar */
+    --frame: #06303d;
+    --frame-raised: #0b4a5e;
+    --on-frame: #ffffff;
+    --on-frame-soft: #b5d3dc;
+    --cyan: #3fd6e6;         /* thin borders on the frame; glow of the one active thing */
+    --frame-line: rgba(63, 214, 230, 0.4);
+    --glow: 0 0 0 1.5px var(--cyan), 0 0 14px 2px rgba(63, 214, 230, 0.55);
+    --bus: #0b5b75;          /* bus pills and stop pins, same in both themes */
     --signal: #ffc20e;       /* bus-stop yellow: arriving now, alerts */
     --signal-ink: #3a2c00;
     --stop: #b3261e;         /* errors */
-    --live: #1c7c54;         /* real-time data */
+    --live: #17694a;         /* real-time data */
 
     /* Full table and rules: DESIGN.md */
     --on-ave: #ffffff;       /* text/icons on --ave */
@@ -51,7 +61,7 @@
 
     --r-sign: 4px;           /* line numbers, small tags */
     --r-ctl: 8px;            /* inputs, buttons */
-    --r-box: 12px;           /* cards, maps */
+    --r-box: 18px;           /* cards, maps */
     --r-float: 16px;         /* parts floating over a map */
     --r-sheet: 20px;         /* bottom sheet */
     --r-pill: 999px;
@@ -82,11 +92,13 @@
 :root[data-bs-theme="dark"] {
     --ink: #e4ebee;
     --ink-soft: #9fb0b7;
-    --paper: #0f1a1f;
-    --surface: #17252c;
-    --rule: #2b3d45;
+    --paper: #08212a;
+    --surface: #0f3440;
+    --rule: #24535f;
     --ave: #6cc0db;
-    --ave-tint: #183843;
+    --ave-tint: #17475a;
+    --frame: #04222c;
+    --frame-raised: #0b4a5e;
     --signal: #ffc20e;
     --signal-ink: #2a2000;
     --stop: #ff8a80;
@@ -238,20 +250,105 @@ body {
 }
 
 /* ---------- Header ---------- */
+.app-header,
+.tab-bar,
+.status-card {
+    --focus: var(--cyan); /* The primary colour disappears on the dark frame */
+}
+
 .app-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 0.75rem;
+    margin-top: -1.5rem; /* Cancels the container's padding: the band touches the top */
+    padding: calc(env(safe-area-inset-top, 0px) + 0.8rem) 0 0.8rem;
+    background-color: var(--frame);
+    /* Full-width band from inside the centred container */
+    box-shadow: 0 0 0 100vmax var(--frame);
+    clip-path: inset(0 -100vmax);
 }
 
 .app-header-text {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    column-gap: 0.75rem;
+    flex: 1 1 auto;
     min-width: 0;
 }
+
+.app-brand {
+    font-size: var(--fs-xl);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    color: var(--on-frame);
+}
+
+/* "Ao vivo" on the Mapa tab */
+.live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid var(--frame-line);
+    border-radius: var(--r-pill);
+    color: var(--on-frame);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+}
+
+.live-badge[hidden] { display: none; }
+.live-badge .live-dot { background-color: #4ade80; }
+.live-badge.stale .live-dot { background-color: var(--signal); }
+
+/* Dark card at the top of Mapa and Paragens: count, age of the data, refresh */
+.status-card {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--frame-line);
+    border-radius: var(--r-box);
+    background-color: var(--frame-raised);
+    color: var(--on-frame);
+    font-size: var(--fs-sm);
+    line-height: 1.2;
+}
+
+.status-card-icon svg {
+    display: block;
+    width: 28px;
+    height: 28px;
+    color: var(--cyan);
+}
+
+.status-card-main { flex: 0 1 auto; }
+
+.status-card-main strong {
+    font-size: var(--fs-lg);
+    font-variant-numeric: tabular-nums;
+}
+
+.status-card-age {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: 0.6rem;
+    border-left: 1px solid var(--frame-line);
+    color: var(--on-frame-soft);
+    font-variant-numeric: tabular-nums;
+}
+
+.status-card-btn {
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border: 1px solid var(--cyan);
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--on-frame);
+    font-weight: 600;
+}
+
+.status-card-btn:hover { background-color: var(--ave-tint); color: var(--ink); }
+.status-card-btn:disabled { opacity: 0.6; }
 
 /* Gear on the right of the header: opens Definições */
 .settings-gear {
@@ -261,10 +358,10 @@ body {
     justify-content: center;
     width: 44px;
     height: 44px;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--frame-line);
     border-radius: 50%;
-    background-color: var(--surface);
-    color: var(--ink-soft);
+    background-color: transparent;
+    color: var(--on-frame);
     padding: 0;
 }
 
@@ -280,9 +377,8 @@ body {
 
 .settings-gear:hover,
 .settings-gear.active {
-    color: var(--ave);
-    border-color: var(--ave);
-    background-color: var(--ave-tint);
+    border-color: var(--cyan);
+    background-color: var(--frame-raised);
 }
 
 .settings-page-title {
@@ -290,17 +386,10 @@ body {
     font-weight: 700;
 }
 
-.app-header h1 {
-    font-size: var(--fs-lg);
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    margin: 0;
-}
-
 .app-header p {
-    font-size: var(--fs-base);
-    color: var(--ink-soft);
-    margin: 0;
+    font-size: var(--fs-sm);
+    color: var(--on-frame-soft);
+    margin: 0.15rem 0 0;
 }
 
 /* ---------- Floating notices ---------- */
@@ -603,7 +692,7 @@ body {
 
 /* ---------- Main tabs: bottom tab bar (iPhone-style) ---------- */
 :root {
-    --tab-bar-height: 58px;
+    --tab-bar-height: 68px;
 }
 
 body {
@@ -617,19 +706,12 @@ body {
     right: 0;
     bottom: 0;
     z-index: 1020; /* Above maps, below modals (1055) */
-    background-color: var(--surface);
-    border-top: 1px solid var(--rule);
+    background-color: var(--frame);
+    border-top: 1px solid var(--frame-line);
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
-}
-
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .tab-bar {
-        background-color: color-mix(in srgb, var(--surface) 85%, transparent);
-        -webkit-backdrop-filter: saturate(180%) blur(16px);
-        backdrop-filter: saturate(180%) blur(16px);
-    }
 }
 
 .main-tabs {
@@ -651,26 +733,28 @@ body {
     align-items: center;
     justify-content: center;
     gap: 0.2rem;
-    width: 100%;
-    height: var(--tab-bar-height);
+    width: calc(100% - 8px);
+    height: calc(var(--tab-bar-height) - 14px);
+    margin: 7px 4px;
     padding: 0.35rem 0.1rem;
     border: 0;
-    border-radius: 0;
+    border-radius: var(--r-sheet);
     background: none;
     font-size: var(--fs-xs);
     font-weight: 600;
     line-height: 1.1;
-    color: var(--ink-soft);
+    color: var(--on-frame-soft);
     -webkit-tap-highlight-color: transparent;
 }
 
 .main-tabs .nav-link:hover {
-    color: var(--ink);
+    color: var(--on-frame);
 }
 
 .main-tabs .nav-link.active {
-    background: none;
-    color: var(--ave);
+    background-color: var(--frame-raised);
+    color: var(--on-frame);
+    box-shadow: var(--glow);
 }
 
 .main-tabs .nav-link.active .tab-icon {
@@ -707,8 +791,158 @@ body {
 
 .live-map {
     height: 60vh;
-    height: calc(100dvh - 300px); /* Fits above the bottom tab bar */
-    min-height: 320px;
+    /* Header, status card and filter row above, tab bar below */
+    height: calc(100dvh - var(--tab-bar-height) - env(safe-area-inset-bottom, 0px) - 15rem);
+    min-height: 340px;
+}
+
+/* Tiles: light in both themes, a bit quieter so buses and routes stand out */
+.leaflet-tile-pane {
+    filter: saturate(0.75) brightness(1.04);
+}
+
+/* "body" beats Leaflet's own stylesheet, which loads later */
+body .leaflet-container {
+    font-family: var(--font);
+    background-color: var(--ave-tint);
+}
+
+body .leaflet-bar a,
+body .leaflet-popup-content-wrapper,
+body .leaflet-popup-tip,
+body .leaflet-tooltip,
+body .leaflet-container .leaflet-control-attribution {
+    background-color: var(--surface);
+    border-color: var(--rule);
+    color: var(--ink);
+}
+
+body .leaflet-tooltip-top::before { border-top-color: var(--surface); }
+body .leaflet-control-attribution a { color: var(--ave); }
+
+/* Mapa: saved views and line chips share one row */
+.map-filter-row {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 3px; /* Room for the focus outline */
+}
+
+.map-filter-row > * {
+    flex-shrink: 0;
+    overflow: visible;
+    padding-bottom: 0;
+}
+
+/* Mapa: legend, round buttons and the followed bus float over the map */
+.live-map-wrap { position: relative; }
+
+.map-overlay {
+    position: absolute;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 1.75rem; /* Clears the OpenStreetMap credit */
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    pointer-events: none; /* The map stays draggable between the parts */
+}
+
+.map-overlay-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+}
+
+.map-legend,
+.map-overlay-btns,
+.map-overlay .follow-card {
+    pointer-events: auto;
+}
+
+.map-overlay .follow-card { box-shadow: var(--float); }
+
+.map-overlay-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.map-round-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid var(--rule);
+    border-radius: 50%;
+    background-color: var(--surface);
+    color: var(--ave);
+    box-shadow: var(--float);
+}
+
+.map-round-btn svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.map-legend {
+    border-radius: var(--r-float);
+    background-color: var(--surface);
+    box-shadow: var(--float);
+    font-size: var(--fs-sm);
+}
+
+.map-legend summary {
+    min-height: 44px;
+    padding: 0.7rem 1rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.map-legend ul {
+    margin: 0;
+    padding: 0 1rem 0.8rem;
+    list-style: none;
+}
+
+.map-legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+}
+
+.legend-bus,
+.legend-group {
+    min-width: 2.4rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: var(--r-pill);
+    background-color: var(--bus);
+    color: #fff;
+    font-weight: 700;
+    text-align: center;
+}
+
+.legend-group {
+    min-width: 1.7rem;
+    margin: 0 0.35rem;
+}
+
+.legend-arrow {
+    width: 0;
+    margin: 0 0.8rem;
+    border: 6px solid transparent;
+    border-top: 0;
+    border-bottom: 11px solid var(--ave);
 }
 
 .bus-map,
@@ -805,8 +1039,7 @@ body {
     flex: 1 1 auto;
     min-width: 0;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.01em;
+    font-size: var(--fs-md);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -847,20 +1080,28 @@ body {
     gap: 0.3rem;
 }
 
+/* Proportional figures: the font's tabular ones leave wide gaps in "1 min" */
 .fav-time {
+    font-size: var(--fs-md);
     font-weight: 700;
-    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
 }
 
 .fav-time.live {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    color: var(--live);
+    gap: 0.35rem;
 }
 
-.fav-sep {
-    color: var(--ink-soft);
+/* Times have no colour of their own: only a late bus is red */
+.fav-time.late,
+.sheet-time.live.late {
+    color: var(--late);
+}
+
+.late > .live-dot {
+    background-color: var(--late);
 }
 
 .fav-muted {
@@ -907,7 +1148,51 @@ body {
     gap: 0.6rem;
 }
 
-/* Quick access: stop cards take a full row on phones, lines go in pairs */
+.fav-card-stop {
+    gap: 0.65rem;
+    padding: 0.9rem 1rem;
+}
+
+.fav-card-stop .fav-card-times {
+    gap: 0.5rem 1.4rem;
+}
+
+.fav-card-stop .fav-dep {
+    gap: 0.5rem;
+}
+
+/* Live times open their line's map: a taller tap area that doesn't move the text */
+[data-fav-live] {
+    margin: -0.5rem;
+    padding: 0.5rem;
+    border-radius: var(--r-ctl);
+}
+
+[data-fav-live]:hover {
+    background-color: var(--hover);
+}
+
+.fav-card-stop .fav-sign,
+.fav-commute .fav-sign {
+    font-variant-numeric: normal;
+}
+
+/* Looks like the map's search field; opens it (StopsMap.startSearch) */
+.fav-search {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 1rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-float);
+    background-color: var(--surface);
+    color: var(--ink-soft);
+    text-align: left;
+}
+
+/* Quick access: stop cards take a full row, lines go in pairs */
 .fav-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -915,16 +1200,12 @@ body {
 }
 
 .fav-card-stop {
-    grid-column: span 2;
+    grid-column: 1 / -1;
 }
 
 @media (min-width: 768px) {
     .fav-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    .fav-card-stop {
-        grid-column: auto;
     }
 }
 
@@ -985,6 +1266,13 @@ body {
     line-height: 1;
 }
 
+/* Arrival time of a simulated bus (App.liveTimeHTML) */
+.sim-tag {
+    color: var(--ink-soft);
+    font-size: var(--fs-xs);
+    font-weight: 400;
+}
+
 /* Dev only: bus simulator is on (js/simulator.js) */
 .sim-badge {
     position: fixed;
@@ -1003,27 +1291,42 @@ body {
     pointer-events: none;
 }
 
-/* Bus-stop sign on the maps: rounded square with a bus (MapIcons.stop) */
+/* Bus-stop pin on the maps: rounded square with a small pointer to the stop (MapIcons.stop) */
 .stop-marker {
     width: 100%;
     height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 6px;
+    position: relative;
+    border-radius: 24%;
     border: 2px solid #fff; /* markers keep a white ring on any map tile */
     box-shadow: var(--shadow-marker);
+    background-color: var(--bus);
     color: #fff;
     cursor: pointer;
 }
 
 .stop-marker svg {
-    width: 68%;
-    height: 68%;
+    position: relative;
+    z-index: 1; /* Above the pointer */
+    width: 74%;
+    height: 74%;
 }
 
-.stop-marker-sm { border-radius: 5px; }
-.stop-marker-lg { border-width: 3px; border-radius: 8px; }
+/* Pointer: its tip matches MapIcons.PIN_RATIO */
+.stop-marker::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: calc(-14.5% - 2px);
+    width: 29%;
+    height: 29%;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    background-color: inherit;
+    transform: translateX(-50%) rotate(45deg);
+}
 
 .stop-marker.fav {
     background-color: var(--signal);
@@ -1071,6 +1374,40 @@ body {
     border-radius: var(--r-box);
     border: 1px solid var(--rule);
     overflow: hidden;
+}
+
+/* Below the favorites cards: a small map without search (StopsMap.applyLayout) */
+.stops-screen.preview {
+    height: 260px;
+    min-height: 0;
+}
+
+.stops-screen.preview .stops-top,
+.stops-screen.preview .leaflet-control-zoom {
+    display: none;
+}
+
+.stops-expand {
+    position: absolute;
+    left: 50%;
+    bottom: 1.5rem;
+    transform: translateX(-50%);
+    z-index: 10;
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border: 1px solid var(--frame-line);
+    border-radius: var(--r-pill);
+    background-color: var(--frame);
+    color: var(--on-frame);
+    font-weight: 600;
+    box-shadow: var(--float);
+}
+
+.stops-expand[hidden] { display: none; }
+
+.preview .stops-expand {
+    left: 0.75rem;
+    transform: none;
 }
 
 .stops-map {
@@ -1337,6 +1674,7 @@ body {
     height: 26px;
 }
 
+.map-round-btn.locating svg,
 .stops-locate.locating svg {
     animation: stops-pulse 1s ease-in-out infinite;
 }
@@ -1511,7 +1849,7 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    color: var(--live);
+    color: var(--ink);
     font-weight: 700;
 }
 
@@ -1571,117 +1909,127 @@ body {
     }
 }
 
-/* Live bus (MapIcons.bus3d): top-down bus that turns to its heading, in three states:
-   .is-moving (speed lines behind it), .is-stopped (soft blue halo), .is-following (bright halo, white ring).
-   Halo and line number don't turn; the body (bus + speed lines) does. */
-.bus3d {
-    --bus-blue: #3b82f6;
-    --bus-glow: #4fb3ff;
-    position: relative;
-    width: 44px;
-    height: 44px;
+/* Live bus (MapIcons.bus): pill with the line number above a dot at the exact position.
+   .is-moving shows the arrow around the dot (the only part that turns); .is-following grows and glows. */
+.bus-pin {
+    position: absolute;
+    width: 0;
+    height: 0;
+    cursor: pointer;
+}
+
+.bus-pin-pill {
+    position: absolute;
+    left: 0;
+    bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 9px 0 7px;
+    border: 2px solid #fff; /* markers keep a white ring on any map tile */
+    border-radius: var(--r-pill);
+    background-color: var(--bus);
+    box-shadow: var(--shadow-marker);
+    color: #fff;
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    transform-origin: 0 100%;
+}
+
+.bus-pin-pill svg {
+    width: 17px;
+    height: 17px;
+}
+
+/* Pointer below the pill */
+.bus-pin-pill::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -6px;
+    width: 9px;
+    height: 9px;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    background-color: var(--bus);
+    transform: translateX(-50%) rotate(45deg);
+}
+
+/* Wider tap target */
+.bus-pin-pill::before {
+    content: "";
+    position: absolute;
+    inset: -7px -6px -16px;
+}
+
+.bus-pin-dot {
+    position: absolute;
+    left: -5px;
+    top: -5px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background-color: var(--bus);
+    box-shadow: var(--shadow-marker);
+}
+
+.bus-pin-arrow {
+    position: absolute;
+    left: -14px;
+    top: -14px;
+    width: 28px;
+    height: 28px;
+    opacity: 0;
+    transition: transform 0.6s ease, opacity 0.3s ease;
+}
+
+.bus-pin-arrow::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    top: 0;
+    border: 6px solid transparent;
+    border-top: 0;
+    border-bottom: 9px solid var(--cyan);
+    filter: drop-shadow(0 0 1px var(--frame)) drop-shadow(0 0 1px var(--frame));
+}
+
+.bus-pin.is-moving .bus-pin-arrow { opacity: 1; }
+
+.bus-pin.is-following .bus-pin-pill {
+    transform: scale(1.2) translateX(-50%);
+    box-shadow: var(--glow);
+}
+
+/* A marker has no size of its own: outline the pill instead */
+.leaflet-marker-icon:focus-visible .bus-pin-pill {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+
+/* Overlapping buses: hidden, with one circle in their place (LiveMap.groupBuses) */
+.leaflet-marker-icon.is-grouped { display: none !important; }
+
+.bus-group {
     display: flex;
     align-items: center;
     justify-content: center;
-}
-
-.bus3d-halo {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(79, 179, 255, 0.62) 0%, rgba(79, 179, 255, 0.4) 55%, rgba(79, 179, 255, 0.2) 100%);
-    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.8), 0 0 8px 1px rgba(79, 179, 255, 0.35);
-    opacity: 0;
-    transform: scale(0.8);
-    transition: opacity 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
-}
-
-.bus3d-body {
-    position: relative;
-    z-index: 1;
-    width: 24px;
-    height: 42px;
-    transition: transform 0.6s ease;
-    will-change: transform;
-}
-
-.bus3d-svg {
-    position: relative;
-    display: block;
     width: 100%;
     height: 100%;
-    /* Even shadow all round, so it looks right at any heading */
-    filter: drop-shadow(0 0 2px rgba(11, 37, 64, 0.35)) drop-shadow(0 1px 1px rgba(11, 37, 64, 0.25));
-}
-
-.bus3d-trail {
-    position: absolute;
-    top: calc(100% - 3px);
-    left: 0;
-    width: 24px;
-    height: 22px;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-}
-
-/* Moving: speed lines, no halo */
-.bus3d.is-moving .bus3d-trail {
-    opacity: 1;
-    animation: bus3d-trail 0.9s ease-in-out infinite alternate;
-}
-
-@keyframes bus3d-trail {
-    from { transform: translateY(0); opacity: 1; }
-    to { transform: translateY(2px); opacity: 0.65; }
-}
-
-/* Stopped: soft halo */
-.bus3d.is-stopped .bus3d-halo {
-    opacity: 1;
-    transform: scale(1);
-}
-
-/* Followed: bright halo, white ring and a slow pulse (wins over the other states) */
-.bus3d.is-following .bus3d-halo {
-    opacity: 1;
-    transform: scale(1.08);
-    background: radial-gradient(circle, rgba(79, 179, 255, 0.75) 0%, rgba(56, 160, 255, 0.5) 60%, rgba(56, 160, 255, 0.3) 100%);
-    box-shadow: 0 0 0 2.5px #fff, 0 0 14px 4px rgba(79, 179, 255, 0.75), 0 2px 6px rgba(11, 37, 64, 0.3);
-    animation: bus3d-pulse 2s ease-in-out infinite;
-}
-
-@keyframes bus3d-pulse {
-    0%, 100% { box-shadow: 0 0 0 2.5px #fff, 0 0 12px 3px rgba(79, 179, 255, 0.7), 0 2px 6px rgba(11, 37, 64, 0.3); }
-    50% { box-shadow: 0 0 0 2.5px #fff, 0 0 20px 7px rgba(79, 179, 255, 0.85), 0 2px 6px rgba(11, 37, 64, 0.3); }
-}
-
-.bus3d-label {
-    position: absolute;
-    z-index: 2;
-    top: -2px; /* Upper right, so the bus itself stays visible */
-    left: 27px;
-    min-width: 22px;
-    padding: 1px 4px;
-    border: 1.5px solid #fff;
-    border-radius: var(--r-pill);
-    font-size: 10px;
-    font-weight: 800;
-    line-height: 1.2;
-    text-align: center;
-    white-space: nowrap;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background-color: var(--bus);
+    box-shadow: var(--shadow-marker);
+    color: #fff;
+    font-size: var(--fs-md);
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .bus3d-body,
-    .bus3d-halo {
-        transition: none;
-    }
-
-    .bus3d.is-moving .bus3d-trail,
-    .bus3d.is-following .bus3d-halo {
-        animation: none;
-    }
 }
 
 /* ---------- Line chips (one row, scrolls sideways) ---------- */

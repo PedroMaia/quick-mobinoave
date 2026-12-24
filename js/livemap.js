@@ -35,6 +35,15 @@ const LiveMap = {
     focusStop: null,          // Stop the map was centred on from the Paragens list
     focusMarker: null,
     ON_TIME_SECONDS: 60,      // |delay| under this counts as on time
+    FRESH_MS: 60000,          // "Ao vivo" while the positions are newer than this
+    GROUP_MAX_ZOOM: 16,       // From this zoom on every bus is shown on its own
+    GROUP_PX: { x: 66, y: 42 }, // Pills closer than this overlap: shown as one group
+    groupLayer: null,         // Group circles
+    followLine: null,         // Route of the followed bus
+    userMarker: null,         // "You are here" dot
+    ageTimer: null,           // 1 s tick of "Atualizado há"
+    statusMessage: null,      // Loading or error text shown instead of the age
+    mapFailed: false,         // Leaflet didn't load: keep its error on screen
 
     /**
      * Called every time the tab becomes visible
@@ -55,12 +64,15 @@ const LiveMap = {
     hide() {
         this.visible = false;
         this.stop();
+        document.getElementById('liveBadge').hidden = true;
     },
 
     init() {
         this.initialized = true;
 
         document.getElementById('liveMapRefresh').addEventListener('click', () => this.refresh());
+        document.getElementById('liveMapLocate').addEventListener('click', () => this.locate());
+        document.getElementById('liveMapFit').addEventListener('click', () => this.showAll());
 
         document.getElementById('liveMapChips').addEventListener('click', (e) => {
             const chip = e.target.closest('[data-chip-route]');
@@ -135,6 +147,7 @@ const LiveMap = {
             L = await Geo.loadLeaflet();
         } catch (error) {
             console.error('Error loading Leaflet:', error);
+            this.mapFailed = true;
             this.setStatus(error.message);
             return;
         }
@@ -143,18 +156,12 @@ const LiveMap = {
             .setView(Nearby.REGION_CENTER, Nearby.REGION_ZOOM);
         if (this.focusStop) this.applyFocus(); // A stop was picked before the map loaded
 
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        }).addTo(this.map);
+        Geo.addTiles(this.map);
+        this.groupLayer = L.layerGroup().addTo(this.map);
+        this.map.on('zoomend', () => this.groupBuses());
 
         // Moving the map by hand stops the auto-centring on a followed bus
-        this.map.on('dragstart', () => {
-            if (this.followId && !this.followPaused) {
-                this.followPaused = true;
-                this.renderFollowCard();
-            }
-        });
+        this.map.on('dragstart', () => this.pauseFollow());
 
         this.draw();
     },
@@ -162,12 +169,64 @@ const LiveMap = {
     start() {
         if (!this.timer) {
             this.timer = setInterval(() => this.refresh(), this.REFRESH_MS);
+            this.ageTimer = setInterval(() => this.renderAge(), 1000);
         }
+        this.renderAge();
     },
 
     stop() {
         clearInterval(this.timer);
+        clearInterval(this.ageTimer);
         this.timer = null;
+        this.ageTimer = null;
+    },
+
+    /**
+     * Leave the followed bus alone (it stays followed; "Centrar" goes back to it)
+     */
+    pauseFollow() {
+        if (!this.followId || this.followPaused) return;
+        this.followPaused = true;
+        this.renderFollowCard();
+    },
+
+    /**
+     * Zoom out to every bus shown
+     */
+    showAll() {
+        this.pauseFollow();
+        this.fitPending = true;
+        this.draw();
+    },
+
+    /**
+     * Show "you are here" and fly to it
+     */
+    async locate() {
+        const btn = document.getElementById('liveMapLocate');
+        btn.disabled = true;
+        btn.classList.add('locating');
+        try {
+            const pos = await Geo.getPosition(true);
+            if (!this.map) return;
+            const latLng = [pos.lat, pos.lon];
+            if (this.userMarker) {
+                this.userMarker.setLatLng(latLng);
+            } else {
+                this.userMarker = L.circleMarker(latLng, {
+                    radius: 8, color: '#fff', weight: 3, fillColor: '#0d6efd', fillOpacity: 1, interactive: false
+                }).addTo(this.map);
+            }
+            this.pauseFollow();
+            this.fitPending = false;
+            this.map.flyTo(latLng, Math.max(this.map.getZoom(), 15));
+        } catch (error) {
+            console.error('Error getting location:', error);
+            this.setStatus(error.message);
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove('locating');
+        }
     },
 
     /**
@@ -206,7 +265,7 @@ const LiveMap = {
 
         const latLng = [stop.position.lat, stop.position.lon];
         this.focusMarker = L.marker(latLng, {
-            icon: MapIcons.stop({ color: '#dc3545', size: 'lg' }),
+            icon: MapIcons.stop({ size: 'lg' }),
             keyboard: false,
             zIndexOffset: -1000 // Buses pass over the stop sign
         }).bindTooltip(App.escapeHTML(stop.name), { permanent: true, direction: 'top', offset: MapIcons.tooltipOffset('lg') })
@@ -262,6 +321,8 @@ const LiveMap = {
             }
 
             this.updatedAt = new Date();
+            if (!this.mapFailed) this.statusMessage = null;
+            this.renderAge();
             App.hideConnectionError();
         } catch (error) {
             console.error('Error loading bus locations:', error);
@@ -355,10 +416,7 @@ const LiveMap = {
             seen.add(vehicle.id);
 
             const latLng = [vehicle.position.lat, vehicle.position.lon];
-            const color = (route && route.color) || vehicle.color || this.UNKNOWN_COLOR;
             const label = route ? route.nameShort : '?';
-            const routeId = route ? String(route.id) : '';
-            const iconKey = `${routeId}|${color}|${label}`;
             let marker = this.markers.get(vehicle.id);
             let moving = false;
 
@@ -369,17 +427,21 @@ const LiveMap = {
                 marker.on('popupopen', () => this.loadDetails(vehicle.id));
                 this.markers.set(vehicle.id, marker);
             } else if (marker.drawnFrom !== this.vehicles) {
-                moving = MapIcons.moveMarker(marker, latLng); // New fix: glides and turns the way it went
+                // The route is only known for the followed bus and those whose popup was opened
+                const cached = this.details.get(vehicle.id);
+                const info = following && this.followInfo ? this.followInfo : cached && cached.data;
+                const path = info && info.journey ? BusMap.shapePoints(info.journey.shape) : null;
+                moving = MapIcons.moveMarker(marker, latLng, path); // New fix: glides and turns the way it went
             } else {
                 moving = !!(marker.busState && marker.busState.moving); // Redraw of the same data (filter, follow)
             }
             marker.drawnFrom = this.vehicles;
 
             // Only rebuild the icon when the line changed (keeps open popups steady)
-            if (marker.iconKey !== iconKey) {
-                marker.setIcon(MapIcons.bus3d({ routeId, lineColor: color, label, textColor: this.textOn(color) }));
+            if (marker.iconLabel !== label) {
+                marker.setIcon(MapIcons.bus({ label }));
                 MapIcons.setHeading(marker); // The new icon starts unturned
-                marker.iconKey = iconKey;
+                marker.iconLabel = label;
             }
             MapIcons.setState(marker, { moving, following });
             marker.setZIndexOffset(following ? 1000 : 0);
@@ -406,7 +468,49 @@ const LiveMap = {
             this.fitPending = false;
         }
 
+        this.groupBuses();
         this.renderStatus(seen.size);
+    },
+
+    /**
+     * Zoomed out: buses whose pills would overlap become one circle with their count.
+     * The followed bus and the one with an open popup always stay on their own.
+     */
+    groupBuses() {
+        if (!this.map || !this.groupLayer) return;
+        this.groupLayer.clearLayers();
+
+        const zoom = this.map.getZoom();
+        const groups = [];
+        this.markers.forEach((marker, id) => {
+            const latLng = marker.targetLatLng || marker.getLatLng();
+            const alone = zoom >= this.GROUP_MAX_ZOOM || id === this.followId || marker.isPopupOpen();
+            const point = this.map.project(latLng, zoom);
+            const near = !alone && groups.find(g => !g.alone &&
+                Math.abs(g.point.x - point.x) < this.GROUP_PX.x && Math.abs(g.point.y - point.y) < this.GROUP_PX.y);
+            if (near) near.members.push({ marker, latLng });
+            else groups.push({ alone, point, members: [{ marker, latLng }] });
+        });
+
+        groups.forEach(({ members }) => {
+            const grouped = members.length > 1;
+            members.forEach(({ marker }) => {
+                const el = marker.getElement();
+                if (el) el.classList.toggle('is-grouped', grouped);
+            });
+            if (!grouped) return;
+
+            const bounds = L.latLngBounds(members.map(m => m.latLng));
+            L.marker(bounds.getCenter(), {
+                icon: MapIcons.busGroup(members.length),
+                title: `${members.length} autocarros: aproximar`
+            })
+                .on('click', () => {
+                    this.pauseFollow();
+                    this.map.fitBounds(bounds, { padding: [60, 60], maxZoom: this.GROUP_MAX_ZOOM });
+                })
+                .addTo(this.groupLayer);
+        });
     },
 
     /**
@@ -583,7 +687,24 @@ const LiveMap = {
         this.renderFollowCard();
     },
 
+    /**
+     * Route of the followed bus, when the API sends its shape
+     */
+    drawFollowRoute() {
+        if (this.followLine) this.followLine.remove();
+        this.followLine = null;
+        const journey = this.followId && this.followInfo && this.followInfo.journey;
+        if (!this.map || !journey || !journey.shape) return;
+
+        const vehicle = this.vehicles.find(v => v.id === this.followId);
+        const route = vehicle && this.routeOf(vehicle);
+        this.followLine = L.polyline(Geo.decodePolyline(journey.shape), {
+            color: `#${(route && route.color) || this.UNKNOWN_COLOR}`, weight: 5, opacity: 0.8, interactive: false
+        }).addTo(this.map);
+    },
+
     renderFollowCard() {
+        this.drawFollowRoute();
         const card = document.getElementById('liveMapFollow');
 
         if (this.followEnded) {
@@ -694,18 +815,32 @@ const LiveMap = {
     },
 
     renderStatus(count) {
-        const time = this.updatedAt
-            ? this.updatedAt.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-            : '--:--:--';
-        const buses = count === 0
-            ? (this.selected.size > 0 ? 'Sem autocarros destas linhas agora' : 'Sem autocarros em circulação agora')
-            : `${count} ${count === 1 ? 'autocarro' : 'autocarros'}`;
-        this.setStatus(`${buses} • Última atualização: ${time} • atualiza a cada 20s`);
+        document.getElementById('liveMapCount').textContent = this.updatedAt || count ? count : '–';
+        document.getElementById('liveMapCountLabel').textContent = this.selected.size > 0
+            ? (count === 1 ? 'autocarro nestas linhas' : 'autocarros nestas linhas')
+            : (count === 1 ? 'autocarro ativo' : 'autocarros ativos');
     },
 
+    /**
+     * Loading or error text, shown until the next successful refresh
+     */
     setStatus(text) {
-        const status = document.getElementById('liveMapStatus');
-        if (status) status.textContent = text;
+        this.statusMessage = text;
+        this.renderAge();
+    },
+
+    /**
+     * "Atualizado há 5 s" (or the current message) and the "Ao vivo" badge in the header
+     */
+    renderAge() {
+        const text = this.statusMessage || (this.updatedAt ? `Atualizado há ${App.ageText(this.updatedAt.getTime())}` : 'A carregar autocarros...');
+        document.getElementById('liveMapStatus').textContent = text;
+
+        const badge = document.getElementById('liveBadge');
+        const fresh = !!this.updatedAt && Date.now() - this.updatedAt.getTime() < this.FRESH_MS;
+        badge.hidden = !this.visible || !this.updatedAt;
+        badge.classList.toggle('stale', !fresh);
+        badge.lastElementChild.textContent = fresh ? 'Ao vivo' : 'Desatualizado';
     },
 
     /**

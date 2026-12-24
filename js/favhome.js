@@ -22,6 +22,12 @@ const FavHome = {
     linesAt: 0,
     linesLoading: false,
     swapped: false,           // "Ver ida/volta" pressed: show the other leg
+    dataAt: 0,                // Last successful load ("Atualizado há")
+    ageTimer: null,
+    LIVE_REFRESH_MS: 25000,   // Just under TICK_MS, so every tick reloads the live times
+    live: new Map(),          // "stopId:routeId" -> live arrivals of the favorite stops
+    liveAt: 0,
+    liveRequest: 0,           // Guards against slow answers after "Atualizar" or the simulator switch
 
     show() {
         this.visible = true;
@@ -59,11 +65,31 @@ const FavHome = {
             this.render();      // Departures move on with the clock
             this.refreshData(); // Only what went stale is fetched
         }, this.TICK_MS);
+        this.ageTimer = setInterval(() => this.renderAge(), 1000);
     },
 
     stop() {
         clearInterval(this.timer);
+        clearInterval(this.ageTimer);
         this.timer = null;
+        this.ageTimer = null;
+    },
+
+    /**
+     * "Atualizar": everything counts as stale, so refreshData loads it again
+     */
+    forceRefresh() {
+        this.routesCache.forEach(entry => { entry.at = 0; });
+        if (this.commute) this.commute.at = 0;
+        this.linesAt = 0;
+        this.liveAt = 0;
+        this.liveRequest++;
+        this.refreshData();
+    },
+
+    renderAge() {
+        const el = document.querySelector('#favHome [data-fav-age]');
+        if (el) el.textContent = this.dataAt ? `Atualizado há ${App.ageText(this.dataAt)}` : 'A carregar...';
     },
 
     /**
@@ -91,6 +117,55 @@ const FavHome = {
         if (leg) this.loadCommute(leg.fav);
 
         this.loadLineCounts();
+        this.loadLive();
+    },
+
+    /**
+     * Live arrivals at the favorite stops. Each line is asked once, for all the stops it serves.
+     */
+    async loadLive() {
+        // Stops may still be loading: update() calls again once they're there
+        const favorites = Storage.getFavorites().filter(fav => App.groupByStopId.get(fav.id));
+        if (favorites.length === 0 || Date.now() - this.liveAt < this.LIVE_REFRESH_MS) return;
+        this.liveAt = Date.now();
+        const request = ++this.liveRequest;
+
+        const byLine = new Map(); // routeId -> Set of stop IDs
+        await Promise.all(favorites.map(async (fav) => {
+            const entry = await this.loadRoutes(App.groupByStopId.get(fav.id));
+            this.favoriteRoutes(fav, entry.routes).forEach(route => {
+                const id = String(route.id);
+                if (!byLine.has(id)) byLine.set(id, new Set());
+                byLine.get(id).add(String(route.stop.id));
+            });
+        }));
+
+        const live = new Map();
+        await Promise.all([...byLine].map(async ([routeId, stopIds]) => {
+            try {
+                const result = await MaveAPI.getArrivalsAtStops(routeId, [...stopIds]);
+                result.forEach(({ arrivals }, stopId) => live.set(`${stopId}:${routeId}`, arrivals));
+            } catch (error) {
+                console.error(`Error loading live buses of line ${routeId}:`, error); // The card shows its timetable
+            }
+        }));
+        if (request !== this.liveRequest) return;
+        this.live = live;
+        if (live.size > 0) this.dataAt = Date.now();
+        this.render();
+        this.renderAge();
+    },
+
+    /**
+     * Live buses on their way to a stop, soonest first (each bus once, even if it serves both sides)
+     * @returns {Array} - [{ route, arrival }]
+     */
+    liveArrivals(routes) {
+        const seen = new Set();
+        return routes
+            .flatMap(route => (this.live.get(`${route.stop.id}:${route.id}`) || []).map(arrival => ({ route, arrival })))
+            .sort((a, b) => a.arrival.dueInMinutes - b.arrival.dueInMinutes)
+            .filter(({ arrival }) => !seen.has(arrival.vehicleId) && seen.add(arrival.vehicleId));
     },
 
     /**
@@ -109,6 +184,7 @@ const FavHome = {
             try {
                 entry.routes = await App.loadGroupRoutes(group);
                 entry.failed = false;
+                this.dataAt = Date.now();
             } catch (error) {
                 console.error(`Error loading lines of favorite ${group.id}:`, error);
                 entry.failed = !entry.routes;
@@ -139,6 +215,7 @@ const FavHome = {
             const routes = await App.enrichRoutesWithLiveData(base.routes.map(r => ({ ...r })));
             if (request !== this.commuteRequest) return;
             entry.routes = routes;
+            this.dataAt = Date.now();
         } catch (error) {
             if (request !== this.commuteRequest) return;
             console.error('Error loading daily trip arrivals:', error);
@@ -160,6 +237,7 @@ const FavHome = {
                 const running = (Array.isArray(vehicles) ? vehicles : [])
                     .filter(v => v.position && v.position.lat && v.position.lon);
                 this.lineCounts.set(id, running.length);
+                this.dataAt = Date.now();
             } catch (error) {
                 console.error(`Error loading buses of line ${id}:`, error);
                 this.lineCounts.set(id, null);
@@ -250,6 +328,7 @@ const FavHome = {
         if (html !== this.lastHTML) {
             box.innerHTML = html;
             this.lastHTML = html;
+            this.renderAge();
         }
     },
 
@@ -267,6 +346,7 @@ const FavHome = {
             `;
         }
 
+        // The daily trip has its own card
         const leg = this.commuteLeg();
         const gridFavorites = favorites.filter(f => !leg || f.id !== leg.fav.id);
 
@@ -274,6 +354,16 @@ const FavHome = {
         const lineCards = pinned.map(id => this.lineCardHTML(id)).join('');
 
         return `
+            <div class="status-card mb-2">
+                <span class="status-card-icon">${MapIcons.BUS_GLYPH}</span>
+                <span class="status-card-main"><strong>${favorites.length}</strong> ${favorites.length === 1 ? 'paragem favorita' : 'paragens favoritas'}</span>
+                <span class="status-card-age" data-fav-age></span>
+                <button type="button" class="status-card-btn" data-fav-refresh>Atualizar</button>
+            </div>
+            <button type="button" class="fav-search mb-2" data-fav-search>
+                <svg class="stops-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <span>Paragem, linha ou morada</span>
+            </button>
             ${leg ? this.commuteHTML(leg) : ''}
             <div class="fav-block-head">
                 <h2 class="fav-block-title">Acesso rápido</h2>
@@ -288,10 +378,26 @@ const FavHome = {
         `;
     },
 
+    /**
+     * Marks a live time: tapping it opens the stop with that line's live map (see onClick).
+     * A shortcut inside the card's button; with a keyboard, the stop page has the same map button.
+     */
+    liveAttr(route) {
+        return ` data-fav-live="${App.escapeHTML(route.key)}" title="Ver em directo"`;
+    },
+
+    /**
+     * Name of a favorite: the user's own as typed, the API's "BAJOUCAS (LEMENHE)" as "Bajoucas (Lemenhe)"
+     */
+    labelOf(fav) {
+        const label = Storage.favoriteLabel(fav);
+        return label === fav.name ? App.titleCase(label) : label;
+    },
+
     commuteHTML(leg) {
         const fav = leg.fav;
         const group = App.groupByStopId.get(fav.id);
-        const label = Storage.favoriteLabel(fav);
+        const label = this.labelOf(fav);
         const legText = leg.leg === 'out' ? 'Ida' : 'Volta';
         const otherText = leg.leg === 'out' ? 'Ver volta' : 'Ver ida';
 
@@ -337,14 +443,12 @@ const FavHome = {
         const live = route.liveData || [];
         let times;
         if (live.length > 0) {
-            times = live.slice(0, 2).map(a => `
-                <span class="fav-time live"><span class="live-dot" aria-hidden="true"></span>${a.late ? 'Atrasado' : a.dueInMinutes === 0 ? 'A chegar' : `${a.waiting ? '~' : ''}${a.dueInMinutes} min`}</span>
-            `).join('');
+            times = live.slice(0, 2).map(a => App.liveTimeHTML(a, 'fav-time')).join('');
         } else {
             times = App.getNextJourneys(route.journeys, 2).map(t => `<span class="fav-time">${t}</span>`).join('');
         }
         return `
-            <span class="fav-commute-row">
+            <span class="fav-commute-row"${live.length > 0 ? this.liveAttr(route) : ''}>
                 ${this.sign(route)}
                 <span class="fav-dest">→ ${App.escapeHTML(destination)}</span>
                 <span class="fav-times">${times}</span>
@@ -355,7 +459,7 @@ const FavHome = {
     stopCardHTML(fav) {
         const group = App.groupByStopId.get(fav.id);
         const cached = group && this.routesCache.get(group.id);
-        const label = Storage.favoriteLabel(fav);
+        const label = this.labelOf(fav);
 
         let lines = '';
         let times;
@@ -367,12 +471,23 @@ const FavHome = {
                 : '<span class="fav-muted">A carregar...</span>';
         } else {
             const routes = this.favoriteRoutes(fav, cached.routes);
-            lines = this.uniqueLines(routes).map(r => this.sign(r, 'fav-sign-xs')).join('');
-            const next = this.nextDepartures(routes, this.MAX_TIMES);
+            // Live buses first; the timetable fills the rest with lines that have no bus on its way
+            const live = this.liveArrivals(routes).slice(0, this.MAX_TIMES);
+            const liveLines = new Set(live.map(l => String(l.route.id)));
+            const scheduled = this.nextDepartures(routes.filter(r => !liveLines.has(String(r.id))), this.MAX_TIMES - live.length);
+            const next = [
+                ...live.map(l => ({ route: l.route, live: true, html: App.liveTimeHTML(l.arrival, 'fav-time') })),
+                ...scheduled.map(d => ({ route: d.route, html: `<span class="fav-time">${d.time}</span>` }))
+            ];
             times = next.length === 0
                 ? '<span class="fav-muted">Sem mais partidas hoje</span>'
-                : next.map(d => `<span class="fav-dep">${this.sign(d.route)}<span class="fav-time">${d.time}</span></span>`)
-                    .join('<span class="fav-sep" aria-hidden="true">·</span>');
+                : next.map(d => `<span class="fav-dep"${d.live ? this.liveAttr(d.route) : ''}>${this.sign(d.route)}${d.html}</span>`).join('');
+            // The other lines of the stop, small: the ones above already show their number
+            const shown = new Set(next.map(d => String(d.route.id)));
+            lines = this.uniqueLines(routes)
+                .filter(r => !shown.has(String(r.id)))
+                .map(r => this.sign(r, 'fav-sign-xs'))
+                .join('');
         }
 
         return `
@@ -382,8 +497,8 @@ const FavHome = {
                     <span class="fav-card-name">${App.escapeHTML(label)}</span>
                     <span class="fav-chev" aria-hidden="true">›</span>
                 </span>
-                ${lines ? `<span class="fav-card-lines">${lines}</span>` : ''}
                 <span class="fav-card-times">${times}</span>
+                ${lines ? `<span class="fav-card-lines"><span class="fav-muted">Também param aqui</span>${lines}</span>` : ''}
             </button>
         `;
     },
@@ -425,6 +540,14 @@ const FavHome = {
     // ---------- Actions ----------
 
     onClick(e) {
+        if (e.target.closest('[data-fav-refresh]')) {
+            this.forceRefresh();
+            return;
+        }
+        if (e.target.closest('[data-fav-search]')) {
+            StopsMap.startSearch();
+            return;
+        }
         if (e.target.closest('[data-fav-add]')) {
             StopsMap.startAddMode();
             return;
@@ -459,7 +582,9 @@ const FavHome = {
         if (card) {
             const fav = Storage.getFavorite(card.getAttribute('data-fav-stop'));
             if (!fav || !App.groupByStopId.get(fav.id)) return;
-            App.selectStop(fav.id, { routeIds: fav.routeIds }); // Stop page, only the favorite's lines
+            // Stop page, only the favorite's lines; on a live time, with that line's map open
+            const live = e.target.closest('[data-fav-live]');
+            App.selectStop(fav.id, { routeIds: fav.routeIds, liveKey: live && live.getAttribute('data-fav-live') });
         }
     }
 };

@@ -498,13 +498,13 @@ const Nearby = {
     },
 
     /**
-     * Stop marker: bus-stop sign, favorites in yellow, others in green.
+     * Stop marker: bus-stop pin, favorites in yellow, others in teal.
      * bubblingMouseEvents off: a tap on a stop never reaches the map (pick mode, long-press)
      * @param {boolean} isFavorite
      */
     markerOptions(isFavorite) {
         return {
-            icon: MapIcons.stop({ color: '#198754', size: 'sm', favorite: isFavorite }),
+            icon: MapIcons.stop({ size: 'sm', favorite: isFavorite }),
             keyboard: false,
             zIndexOffset: isFavorite ? 500 : 0,
             bubblingMouseEvents: false
@@ -572,10 +572,7 @@ const Nearby = {
             zoomSnap: 0.25
         }).setView(center, zoom);
 
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        }).addTo(this.map);
+        Geo.addTiles(this.map);
 
         this.radiusCircle = L.circle(center, {
             radius: this.radius,

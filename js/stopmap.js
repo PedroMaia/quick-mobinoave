@@ -32,16 +32,13 @@ const StopMap = {
         const stopLatLng = [stop.position.lat, stop.position.lon];
         this.map = L.map('stopMap', { preferCanvas: true, zoomSnap: 0.25 }).setView(stopLatLng, 17);
 
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        }).addTo(this.map);
+        Geo.addTiles(this.map);
 
         // A merged stop has one marker per side of the road
         const members = (stop.stops || [stop]).filter(s => s.position);
         members.forEach((member, i) => {
             L.marker([member.position.lat, member.position.lon], {
-                icon: MapIcons.stop({ color: '#dc3545', size: 'lg' }),
+                icon: MapIcons.stop({ size: 'lg' }),
                 keyboard: false
             }).bindTooltip(
                 App.escapeHTML(members.length > 1 ? `${member.name} · lado ${i + 1}` : member.name),

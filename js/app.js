@@ -203,6 +203,28 @@ const App = {
     },
 
     /**
+     * One live arrival: green dot, "4 min" / "A chegar" / "Atrasado", and "sim" for a simulated bus
+     * @param {object} arrival - From MaveAPI.getArrivalsAtStops
+     * @param {string} className - 'fav-time' or 'sheet-time'
+     */
+    liveTimeHTML(arrival, className) {
+        const text = arrival.late ? 'Atrasado'
+            : arrival.dueInMinutes === 0 ? 'A chegar'
+            : `${arrival.waiting ? '~' : ''}${arrival.dueInMinutes} min`;
+        const simulated = String(arrival.vehicleId).startsWith('sim-');
+        return `<span class="${className} live${arrival.late ? ' late' : ''}"><span class="live-dot" aria-hidden="true"></span>${text}${simulated ? '<span class="sim-tag" title="Autocarro simulado">sim</span>' : ''}</span>`;
+    },
+
+    /**
+     * Age of some data, e.g. "5 s" or "3 min"
+     * @param {number} at - Timestamp (ms)
+     */
+    ageText(at) {
+        const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
+        return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
+    },
+
+    /**
      * Open the Paragens tab filtered to one line (from the Lines tab and the live map)
      * @param {string} routeId - Route ID
      */
@@ -371,7 +393,8 @@ const App = {
     /**
      * Handle stop selection
      * @param {string} stopId - Selected stop ID
-     * @param {object} options - { routeIds }: only show these lines (filtered favorite)
+     * @param {object} options - { routeIds: only show these lines (filtered favorite),
+     *   liveKey: key of the route card whose live map opens above the list, if it still has a bus }
      */
     async selectStop(stopId, options = {}) {
         // Any side's ID opens the merged stop (alerts and notifications keep the side's ID)
@@ -385,6 +408,12 @@ const App = {
 
         // Load and show stop details
         await this.loadStopDetails();
+
+        // Left the page or opened another stop while it loaded: no map
+        if (!options.liveKey || this.currentStop !== stop ||
+            document.getElementById('stopDetailView').style.display === 'none') return;
+        const route = this.currentRoutes.find(r => r.key === options.liveKey);
+        if (route && route.liveData && route.liveData.length > 0) BusMap.open(route, route.stop);
     },
 
     /**

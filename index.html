@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="Acompanhamento de autocarros MAVE em tempo real na região do Vale do Ave">
-    <meta name="theme-color" content="#0b5b75">
+    <meta name="theme-color" content="#06303d">
     <title>MAVE Bus Tracking - Vale do Ave</title>
 
     <!-- Follow the phone's light/dark setting (Bootstrap reads data-bs-theme) -->
@@ -43,9 +43,13 @@
         <!-- Header -->
         <header class="app-header mb-3">
             <div class="app-header-text">
-                <h1 id="appTitle">Paragens</h1>
-                <p>MAVE · Vale do Ave</p>
+                <div class="app-brand">MAVE</div>
+                <p>Mobilidade do Vale do Ave</p>
+                <!-- The tab bar shows where you are; screen readers get the page name here -->
+                <h1 id="appTitle" class="visually-hidden">Paragens</h1>
             </div>
+            <!-- Age of the bus positions, on the Mapa tab only (LiveMap.renderAge) -->
+            <span id="liveBadge" class="live-badge" hidden><span class="live-dot" aria-hidden="true"></span><span>Ao vivo</span></span>
             <button type="button" id="settingsBtn" class="settings-gear" aria-label="Definições" title="Definições" aria-pressed="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
@@ -96,6 +100,9 @@
 
                 <!-- Messages (loading, errors) -->
                 <div id="stopsToast" class="stops-toast" role="status" hidden></div>
+
+                <!-- Preview below the favorites <-> full map (StopsMap.applyLayout) -->
+                <button type="button" id="stopsExpandBtn" class="stops-expand" hidden>Ver no mapa</button>
 
                 <button type="button" id="stopsLocateBtn" class="stops-locate" aria-label="A minha localização">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>
@@ -156,16 +163,40 @@
 
         <!-- Live map of every bus (filled by LiveMap) -->
         <div id="liveMapView" style="display: none;">
-            <div class="nearby-panel mb-2">
-                <div class="d-flex justify-content-between align-items-center gap-2">
-                    <small id="liveMapStatus" class="text-muted">A carregar mapa...</small>
-                    <button id="liveMapRefresh" type="button" class="btn btn-sm btn-outline-primary text-nowrap" aria-label="Atualizar agora">↻ Atualizar</button>
+            <div class="status-card mb-2">
+                <span class="status-card-main"><strong id="liveMapCount">–</strong> <span id="liveMapCountLabel">autocarros ativos</span></span>
+                <span id="liveMapStatus" class="status-card-age">A carregar mapa...</span>
+                <button id="liveMapRefresh" type="button" class="status-card-btn">Atualizar</button>
+            </div>
+            <!-- Saved views and line chips share one row that scrolls sideways -->
+            <div class="map-filter-row mb-2">
+                <div id="liveMapViews" class="map-views" role="group" aria-label="Vistas guardadas" style="display: none;"></div>
+                <div id="liveMapChips" class="line-chips" role="group" aria-label="Filtrar linhas no mapa"></div>
+            </div>
+            <div class="live-map-wrap mb-3">
+                <div id="liveMap" class="live-map"></div>
+                <div class="map-overlay">
+                    <div class="map-overlay-row">
+                        <details class="map-legend">
+                            <summary>Legenda</summary>
+                            <ul>
+                                <li><span class="legend-bus">100</span> Autocarro e linha</li>
+                                <li><span class="legend-group">3</span> Vários autocarros juntos</li>
+                                <li><span class="legend-arrow" aria-hidden="true"></span> Sentido da marcha</li>
+                            </ul>
+                        </details>
+                        <div class="map-overlay-btns">
+                            <button type="button" id="liveMapFit" class="map-round-btn" aria-label="Mostrar todos os autocarros" title="Mostrar todos os autocarros">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+                            </button>
+                            <button type="button" id="liveMapLocate" class="map-round-btn" aria-label="A minha localização" title="A minha localização">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="liveMapFollow" style="display: none;"></div>
                 </div>
             </div>
-            <div id="liveMapFollow" class="mb-2" style="display: none;"></div>
-            <div id="liveMapViews" class="map-views mb-2" role="group" aria-label="Vistas guardadas" style="display: none;"></div>
-            <div id="liveMapChips" class="line-chips mb-2" role="group" aria-label="Filtrar linhas no mapa"></div>
-            <div id="liveMap" class="live-map mb-3"></div>
         </div>
 
         <!-- Lines list (filled by Lines) -->
