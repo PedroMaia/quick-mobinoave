@@ -789,17 +789,27 @@ const App = {
     /**
      * Lines serving every side of a merged stop, each tagged with its side
      * @param {object} group - Stop group { stops: [members] }
-     * @returns {Promise<Array>} - Routes with { stop, key, direction }
+     * @returns {Promise<Array>} - Routes with { stop, key, direction, destination ('' when unknown) }
      */
     async loadGroupRoutes(group) {
         const members = group.stops || [group];
         const perSide = await Promise.all(members.map(async (member) => {
             const routes = await MaveAPI.getStopRoutes(member.id);
-            return routes.map(route => ({
-                ...route,
-                stop: member,
-                key: `${member.id}:${route.id}`,
-                direction: this.mainDirection(route.journeys)
+            return Promise.all(routes.map(async (route) => {
+                let direction = this.mainDirection(route.journeys);
+                let destination = this.destinationOf(route.name, direction);
+                if (!destination) {
+                    // No trips left today, or a name without both ends: look at the line's full trips
+                    const side = await Schedule.directionAt(route.id, member.id).catch(error => {
+                        console.error(`Error finding the direction of line ${route.id}:`, error);
+                        return null;
+                    });
+                    if (side) {
+                        direction = side.direction;
+                        destination = this.destinationOf(route.name, direction) || side.destination;
+                    }
+                }
+                return { ...route, stop: member, key: `${member.id}:${route.id}`, direction, destination };
             }));
         }));
         return perSide.flat();
@@ -821,19 +831,16 @@ const App = {
     },
 
     /**
-     * "→ Famalicão (Estação Rodoviária)" for a line at one side of a merged stop
-     * Line names read "ORIGIN - DESTINATION VIA ..."; direction 0 = origin → destination
+     * "Sentido Famalicão (Estação Rodoviária)" for a line at one side of a merged stop
      * @param {object} route - Route from loadGroupRoutes
      * @returns {string} - Plain text ('' when the stop has a single side)
      */
     directionLabel(route) {
         if (!this.currentStop || !this.currentStop.stops || this.currentStop.stops.length < 2) return '';
 
-        const destination = this.destinationOf(route.name, route.direction);
-        if (destination) return `→ ${destination}`;
-        // No destination in the line name: tell the sides apart by position (matches the map tooltips)
-        const side = this.currentStop.stops.findIndex(s => s.id === route.stop.id);
-        return side >= 0 ? `Lado ${side + 1}` : '';
+        if (route.destination) return `Sentido ${route.destination}`;
+        // Unknown, or the line stops here both ways: tell the sides apart by the stop's code (as on the map)
+        return route.stop.nameShort ? `Paragem ${route.stop.nameShort}` : '';
     },
 
     /**

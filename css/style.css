@@ -31,6 +31,7 @@
 
     /* Full table and rules: DESIGN.md */
     --on-ave: #ffffff;       /* text/icons on --ave */
+    --track: #98a8af;        /* slider: part not covered yet */
     --focus: var(--ave);
     --hover: rgba(21, 36, 44, 0.08);
     --signal-tint: #fff6d6;
@@ -104,6 +105,7 @@
     --stop: #ff8a80;
     --live: #5fd3a0;
     --on-ave: #0f1a1f;
+    --track: #4f6d78;
     --hover: rgba(255, 255, 255, 0.08);
     --signal-tint: #33290a;
     --fav-ink: #ffc20e;
@@ -219,8 +221,24 @@ body {
     box-shadow: 0 0 0 3px var(--bs-focus-ring-color);
 }
 
-.form-range::-webkit-slider-thumb { background-color: var(--ave); }
-.form-range::-moz-range-thumb { background-color: var(--ave); }
+/* Slider: covered part in the primary colour. --fill (0 to 1) is set by Nearby.renderRadiusLabel;
+   the 0.5rem / 1rem keep the edge under the middle of the 1rem thumb. */
+.form-range::-webkit-slider-runnable-track {
+    --edge: calc(0.5rem + (100% - 1rem) * var(--fill, 0));
+    background: linear-gradient(to right, var(--ave) var(--edge), var(--track) var(--edge));
+}
+.form-range::-moz-range-track { background-color: var(--track); }
+.form-range::-moz-range-progress {
+    height: 0.5rem;
+    border-radius: 1rem;
+    background-color: var(--ave);
+}
+.form-range::-webkit-slider-thumb,
+.form-range::-webkit-slider-thumb:active { background-color: var(--ave); }
+.form-range::-moz-range-thumb,
+.form-range::-moz-range-thumb:active { background-color: var(--ave); }
+.form-range:focus::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--surface), 0 0 0 0.25rem var(--bs-focus-ring-color); }
+.form-range:focus::-moz-range-thumb { box-shadow: 0 0 0 1px var(--surface), 0 0 0 0.25rem var(--bs-focus-ring-color); }
 .form-check-input:checked {
     background-color: var(--ave);
     border-color: var(--ave);
@@ -299,7 +317,7 @@ body {
 .live-badge .live-dot { background-color: #4ade80; }
 .live-badge.stale .live-dot { background-color: var(--signal); }
 
-/* Dark card at the top of Mapa and Paragens: count, age of the data, refresh */
+/* Dark card at the top of Mapa:count, age of the data, refresh */
 .status-card {
     display: flex;
     align-items: center;
@@ -311,13 +329,6 @@ body {
     color: var(--on-frame);
     font-size: var(--fs-sm);
     line-height: 1.2;
-}
-
-.status-card-icon svg {
-    display: block;
-    width: 28px;
-    height: 28px;
-    color: var(--cyan);
 }
 
 .status-card-main { flex: 0 1 auto; }
@@ -2280,6 +2291,104 @@ body .leaflet-control-attribution a { color: var(--ave); }
     font-size: var(--fs-sm);
     color: var(--ink-soft);
 }
+
+/* Horários: day picker */
+.tt-days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.tt-days .form-control {
+    flex: 1 1 9rem;
+    max-width: 14rem;
+}
+
+/* Linhas: origin → destination search */
+.plan-card,
+.plan-option {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+    background-color: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-box);
+}
+
+.plan-ends {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.plan-fields {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.plan-swap { flex-shrink: 0; }
+
+.plan-when {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.plan-when > * {
+    flex: 1 1 11rem;
+    min-width: 0;
+}
+
+.plan-when > [hidden] { display: none; } /* .form-control sets its own display */
+
+.plan-lines {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.plan-result:not(:empty) { margin-bottom: 1.25rem; }
+
+.plan-option {
+    width: 100%;
+    gap: 0.4rem;
+    margin-bottom: 0.6rem;
+    color: var(--ink);
+    font-size: var(--fs-sm);
+    text-align: left;
+}
+
+.plan-option:hover { border-color: var(--ave); }
+
+.plan-option-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.plan-heading {
+    min-width: 0;
+    font-size: var(--fs-base);
+    font-weight: 700;
+}
+
+.plan-step {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+}
+
+.plan-step strong {
+    flex-shrink: 0;
+    font-size: var(--fs-md);
+    font-variant-numeric: tabular-nums;
+}
+
+.plan-walk { color: var(--ink-soft); }
 
 /* Stop page: "Viagens de hoje" (leaves → arrives chips) */
 .route-card .line-schedule {

@@ -107,12 +107,13 @@ const MaveAPI = {
     },
 
     /**
-     * Today's scheduled trips of a line (the API only serves the current day)
+     * Scheduled trips of a line on one day
      * @param {string} routeId - Route ID
+     * @param {string} day - 'YYYY-MM-DD', or '' for today
      * @returns {Promise<Array>} - [{ id, startTime, endTime (seconds since midnight), direction, isActive }], earliest first
      */
-    async getRouteJourneys(routeId) {
-        const journeys = await this.fetchAPI(`/routes/${routeId}/journeys`);
+    async getRouteJourneys(routeId, day = '') {
+        const journeys = await this.fetchAPI(`/routes/${routeId}/journeys`, day ? { day } : {});
         return (Array.isArray(journeys) ? journeys : [])
             .filter(j => typeof j.startTime === 'number')
             .sort((a, b) => a.startTime - b.startTime);

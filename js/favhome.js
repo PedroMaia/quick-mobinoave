@@ -22,12 +22,10 @@ const FavHome = {
     linesAt: 0,
     linesLoading: false,
     swapped: false,           // "Ver ida/volta" pressed: show the other leg
-    dataAt: 0,                // Last successful load ("Atualizado há")
-    ageTimer: null,
     LIVE_REFRESH_MS: 25000,   // Just under TICK_MS, so every tick reloads the live times
     live: new Map(),          // "stopId:routeId" -> live arrivals of the favorite stops
     liveAt: 0,
-    liveRequest: 0,           // Guards against slow answers after "Atualizar" or the simulator switch
+    liveRequest: 0,           // Guards against slow answers after the simulator switch
 
     show() {
         this.visible = true;
@@ -65,18 +63,15 @@ const FavHome = {
             this.render();      // Departures move on with the clock
             this.refreshData(); // Only what went stale is fetched
         }, this.TICK_MS);
-        this.ageTimer = setInterval(() => this.renderAge(), 1000);
     },
 
     stop() {
         clearInterval(this.timer);
-        clearInterval(this.ageTimer);
         this.timer = null;
-        this.ageTimer = null;
     },
 
     /**
-     * "Atualizar": everything counts as stale, so refreshData loads it again
+     * Simulator switched on or off: everything counts as stale, so refreshData loads it again
      */
     forceRefresh() {
         this.routesCache.forEach(entry => { entry.at = 0; });
@@ -85,11 +80,6 @@ const FavHome = {
         this.liveAt = 0;
         this.liveRequest++;
         this.refreshData();
-    },
-
-    renderAge() {
-        const el = document.querySelector('#favHome [data-fav-age]');
-        if (el) el.textContent = this.dataAt ? `Atualizado há ${App.ageText(this.dataAt)}` : 'A carregar...';
     },
 
     /**
@@ -151,9 +141,7 @@ const FavHome = {
         }));
         if (request !== this.liveRequest) return;
         this.live = live;
-        if (live.size > 0) this.dataAt = Date.now();
         this.render();
-        this.renderAge();
     },
 
     /**
@@ -184,7 +172,6 @@ const FavHome = {
             try {
                 entry.routes = await App.loadGroupRoutes(group);
                 entry.failed = false;
-                this.dataAt = Date.now();
             } catch (error) {
                 console.error(`Error loading lines of favorite ${group.id}:`, error);
                 entry.failed = !entry.routes;
@@ -215,7 +202,6 @@ const FavHome = {
             const routes = await App.enrichRoutesWithLiveData(base.routes.map(r => ({ ...r })));
             if (request !== this.commuteRequest) return;
             entry.routes = routes;
-            this.dataAt = Date.now();
         } catch (error) {
             if (request !== this.commuteRequest) return;
             console.error('Error loading daily trip arrivals:', error);
@@ -237,7 +223,6 @@ const FavHome = {
                 const running = (Array.isArray(vehicles) ? vehicles : [])
                     .filter(v => v.position && v.position.lat && v.position.lon);
                 this.lineCounts.set(id, running.length);
-                this.dataAt = Date.now();
             } catch (error) {
                 console.error(`Error loading buses of line ${id}:`, error);
                 this.lineCounts.set(id, null);
@@ -328,7 +313,6 @@ const FavHome = {
         if (html !== this.lastHTML) {
             box.innerHTML = html;
             this.lastHTML = html;
-            this.renderAge();
         }
     },
 
@@ -354,12 +338,6 @@ const FavHome = {
         const lineCards = pinned.map(id => this.lineCardHTML(id)).join('');
 
         return `
-            <div class="status-card mb-2">
-                <span class="status-card-icon">${MapIcons.BUS_GLYPH}</span>
-                <span class="status-card-main"><strong>${favorites.length}</strong> ${favorites.length === 1 ? 'paragem favorita' : 'paragens favoritas'}</span>
-                <span class="status-card-age" data-fav-age></span>
-                <button type="button" class="status-card-btn" data-fav-refresh>Atualizar</button>
-            </div>
             <button type="button" class="fav-search mb-2" data-fav-search>
                 <svg class="stops-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 <span>Paragem, linha ou morada</span>
@@ -439,7 +417,7 @@ const FavHome = {
     },
 
     commuteRowHTML(route) {
-        const destination = App.destinationOf(route.name, route.direction) || App.titleCase(route.name);
+        const destination = route.destination || App.titleCase(route.name);
         const live = route.liveData || [];
         let times;
         if (live.length > 0) {
@@ -540,10 +518,6 @@ const FavHome = {
     // ---------- Actions ----------
 
     onClick(e) {
-        if (e.target.closest('[data-fav-refresh]')) {
-            this.forceRefresh();
-            return;
-        }
         if (e.target.closest('[data-fav-search]')) {
             StopsMap.startSearch();
             return;

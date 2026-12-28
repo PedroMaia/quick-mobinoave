@@ -1,6 +1,7 @@
 /**
- * MAVE Bus Tracking - Today's timetable: trips of a line and trips from a stop,
- * cached and shared by the "Linhas" tab and the stop page
+ * MAVE Bus Tracking - Timetable of a day: trips of a line and trips from a stop,
+ * cached and shared by the "Linhas" and "Horários" tabs, the planner and the stop page.
+ * A day is 'YYYY-MM-DD', or '' for today.
  */
 
 const Schedule = {
@@ -25,45 +26,127 @@ const Schedule = {
         return new Date().toDateString();
     },
 
-    // ---------- Line trips ----------
-
-    /** Cached trips of a line, or null when not loaded */
-    cachedJourneys(routeId) {
-        return this.fresh(this.lineCache, String(routeId));
+    /**
+     * Local calendar day some days from now, as the API wants it
+     * @param {number} offset - 0 = today, 1 = tomorrow...
+     * @returns {string} - 'YYYY-MM-DD'
+     */
+    dayISO(offset = 0) {
+        const d = new Date();
+        d.setDate(d.getDate() + offset);
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     },
 
     /**
-     * Today's trips of a line, earliest first
+     * "hoje", or "terça-feira, 29 de dezembro"
+     * @param {string} day - 'YYYY-MM-DD' or ''
+     */
+    dayText(day) {
+        if (!day) return 'hoje';
+        return new Date(`${day}T12:00:00`).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
+    },
+
+    // ---------- Line trips ----------
+
+    /** Cache key of a line's trips on a day */
+    lineKey(routeId, day = '') {
+        return day ? `${routeId}@${day}` : String(routeId);
+    },
+
+    /** Cached trips of a line, or null when not loaded */
+    cachedJourneys(routeId, day = '') {
+        return this.fresh(this.lineCache, this.lineKey(routeId, day));
+    },
+
+    /**
+     * Trips of a line on a day, earliest first
      * @param {string} routeId
      * @param {boolean} force - Ignore the cache
+     * @param {string} day - 'YYYY-MM-DD' or '' for today
      */
-    journeys(routeId, force = false) {
+    journeys(routeId, force = false, day = '') {
         const id = String(routeId);
-        return this.load(this.lineCache, id, () => MaveAPI.getRouteJourneys(id), force);
+        return this.load(this.lineCache, this.lineKey(id, day), () => MaveAPI.getRouteJourneys(id, day), force);
+    },
+
+    // ---------- Direction of a line at a stop ----------
+
+    SIDE_LOOKAHEAD_DAYS: 5,      // No trips today (Sunday, holiday): look at the next days
+    sideTripsPromises: new Map(), // "today:routeId" -> Promise<[[{ direction, id }]]>, see sampleTrips
+
+    /**
+     * A few trips of the line to learn its stops from: first, middle and last of each direction,
+     * in rounds (most stops are already found in the first one)
+     */
+    sampleTrips(routeId) {
+        const key = `${this.today()}:${routeId}`;
+        if (!this.sideTripsPromises.has(key)) {
+            const promise = (async () => {
+                let journeys = [];
+                for (let i = 0; i <= this.SIDE_LOOKAHEAD_DAYS && journeys.length === 0; i++) {
+                    journeys = await this.journeys(routeId, false, i === 0 ? '' : this.dayISO(i));
+                }
+                const byDirection = [0, 1].map(dir => journeys.filter(j => j.direction === dir));
+                const seen = new Set();
+                return [0, 0.5, 1].map(part => byDirection
+                    .map(list => list[Math.round((list.length - 1) * part)])
+                    .filter(j => j && !seen.has(j.id) && seen.add(j.id)));
+            })();
+            promise.catch(() => this.sideTripsPromises.delete(key)); // Try again next time
+            this.sideTripsPromises.set(key, promise);
+        }
+        return this.sideTripsPromises.get(key);
+    },
+
+    /**
+     * Which way a line goes at one side of the road, from its full trips. For stops whose own list
+     * is empty: the API only lists there the trips still to come today.
+     * @returns {Promise<{ direction: number, destination: string }|null>} - null when unknown or both ways
+     */
+    async directionAt(routeId, stopId) {
+        for (const round of await this.sampleTrips(routeId)) {
+            const trips = await Promise.all(round.map(j => this.details(routeId, j.id)));
+            const found = new Map(); // direction -> destination
+            trips.forEach((trip, i) => {
+                const circs = trip.circulations || [];
+                // The end of the line isn't a departure
+                if (!circs.slice(0, -1).some(c => c.stage && String(c.stage.id) === String(stopId))) return;
+                const last = circs[circs.length - 1].stage;
+                found.set(round[i].direction, last && last.name ? App.titleCase(last.name) : '');
+            });
+            if (found.size > 1) return null;
+            if (found.size === 1) {
+                const [[direction, destination]] = found;
+                return { direction, destination };
+            }
+        }
+        return null;
     },
 
     // ---------- Trips from a stop ----------
 
-    stopKey(routeId, stopId) {
-        return `${routeId}:${stopId}`;
+    stopKey(routeId, stopId, day = '') {
+        return day ? `${routeId}:${stopId}@${day}` : `${routeId}:${stopId}`;
     },
 
     /** Cached trips from a stop, or null when not loaded */
-    cachedStopTrips(routeId, stopId) {
-        return this.fresh(this.stopCache, this.stopKey(routeId, stopId));
+    cachedStopTrips(routeId, stopId, day = '') {
+        return this.fresh(this.stopCache, this.stopKey(routeId, stopId, day));
     },
 
     /**
-     * Today's trips of a line leaving a stop, with their arrival at the end of the line
+     * A line's trips of a day leaving a stop, with their arrival at the end of the line
      * @param {string} routeId
      * @param {string} stopId
      * @param {boolean} force - Ignore the cache
+     * @param {string} day - 'YYYY-MM-DD' or '' for today
      * @returns {Promise<Array>} - [{ journeyId, direction, atStop, arrival, destination, isActive }], by atStop
      */
-    stopTrips(routeId, stopId, force = false) {
-        const key = this.stopKey(routeId, stopId);
+    stopTrips(routeId, stopId, force = false, day = '') {
+        const key = this.stopKey(routeId, stopId, day);
         return this.load(this.stopCache, key, async () => {
-            const journeys = await this.journeys(routeId, force);
+            const journeys = await this.journeys(routeId, force, day);
             const details = await this.mapLimit(journeys, this.DETAIL_CONCURRENCY,
                 j => this.details(routeId, j.id));
 
@@ -290,10 +373,11 @@ const Schedule = {
      * @param {Array<{heading: string, trips: Array<{start, end, isActive, text, label}>}>} groups
      *   trips earliest first; text/label are plain text
      * @param {string} note - Footer note
+     * @param {string} day - 'YYYY-MM-DD' or '' for today; only today has past / running / next trips
      */
-    groupsHTML(groups, note) {
+    groupsHTML(groups, note, day = '') {
         const blocks = groups.map(({ heading, trips }) => {
-            const states = this.states(trips);
+            const states = day ? trips.map(() => '') : this.states(trips);
             const chips = trips.map((trip, i) => {
                 const label = trip.label + (this.STATE_LABELS[states[i]] || '');
                 return `<span class="schedule-time ${states[i]}" title="${App.escapeHTML(label)}" aria-label="${App.escapeHTML(label)}">${App.escapeHTML(trip.text)}</span>`;

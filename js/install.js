@@ -3,6 +3,7 @@
  *
  * Android (Chrome, Edge, Samsung Internet): the browser fires beforeinstallprompt,
  * so our "Instalar" button opens the native install dialog.
+ * If the event doesn't come, we explain the browser's own menu (⋮) instead.
  * iOS: there is no install API, so we explain Partilhar → "Adicionar ao ecrã principal".
  * Nothing is shown when the app is already installed (opened from the home screen).
  */
@@ -13,6 +14,9 @@ const Install = {
 
     deferred: null,      // beforeinstallprompt event (Android), kept until the user taps Instalar
     installed: false,
+    FALLBACK_MS: 4000,   // Android: wait this long for the event before explaining the menu
+    fallbackTimer: null,
+    useFallback: false,
 
     init() {
         this.installed = this.isStandalone();
@@ -40,6 +44,13 @@ const Install = {
         });
 
         this.maybeShow();
+
+        if (/Android/i.test(navigator.userAgent)) {
+            this.fallbackTimer = setTimeout(() => {
+                this.useFallback = true;
+                if (!this.deferred) this.maybeShow(); // With the event, the banner is already there
+            }, this.FALLBACK_MS);
+        }
     },
 
     /**
@@ -78,7 +89,7 @@ const Install = {
 
     maybeShow() {
         if (this.installed || !this.isMobile() || this.wasDismissedRecently()) return;
-        if (!this.deferred && !this.isIOS()) return; // Android browser hasn't offered installing (yet)
+        if (!this.deferred && !this.isIOS() && !this.useFallback) return; // Android may still offer installing
         this.show();
     },
 
@@ -119,6 +130,7 @@ const Install = {
     },
 
     hide() {
+        clearTimeout(this.fallbackTimer); // Answered or installed: don't bring it back
         const banner = document.getElementById('installBanner');
         banner.style.display = 'none';
         banner.innerHTML = '';
@@ -140,6 +152,7 @@ const Install = {
         if (!this.deferred) return;
         const event = this.deferred;
         this.deferred = null; // A prompt event can only be used once
+        clearTimeout(this.fallbackTimer);
 
         try {
             event.prompt();

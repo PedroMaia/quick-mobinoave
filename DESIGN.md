@@ -37,6 +37,7 @@ All tokens live at the top of `css/style.css` (`:root` for light, `:root[data-bs
 | `--ave` | `#0b5b75` | `#6cc0db` | Primary: actions, links, selected |
 | `--on-ave` | `#ffffff` | `#0f1a1f` | Text and icons on `--ave` |
 | `--ave-tint` | `#d2e6ec` | `#17475a` | Soft primary background (hover, selected rows, tags) |
+| `--track` | `#98a8af` | `#4f6d78` | Slider bar, part not covered yet (the covered part is `--ave`) |
 | `--focus` | = `--ave` | = `--ave` | Focus outline |
 | `--signal` | `#ffc20e` | `#ffc20e` | Bus-stop yellow: "arriving now", next trip, alerts |
 | `--signal-ink` | `#3a2c00` | `#2a2000` | Text on `--signal` |

@@ -1,5 +1,5 @@
 /**
- * MAVE Bus Tracking - "Horários" tab: today's timetable of a line,
+ * MAVE Bus Tracking - "Horários" tab: timetable of a line on a chosen day,
  * either every departure (start of the line) or the trips leaving one of its stops
  */
 
@@ -7,7 +7,9 @@ const Timetable = {
     STORAGE_KEY: 'mave_timetable_route',
     ALL_STOPS_LABEL: 'Todas as partidas (início da linha)',
     MAX_RESULTS: 60,   // Items shown in a search list at once
+    MAX_DAYS_AHEAD: 30, // Last day that can be picked
     initialized: false,
+    day: '',           // Chosen day, 'YYYY-MM-DD' ('' = today)
     routeId: '',       // Chosen line
     stopId: '',        // Chosen stop ('' = departures from the start of the line)
     stopItems: [],     // [{ value, label }] of the chosen line
@@ -21,11 +23,19 @@ const Timetable = {
     show() {
         if (!this.initialized) this.init();
         this.lineCombo.setText(this.lineLabel());
+        if (this.day && this.day <= Schedule.dayISO()) this.day = ''; // App left open past midnight
+        this.renderDay();
         this.render();
     },
 
     init() {
         this.initialized = true;
+
+        document.getElementById('ttDays').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-tt-day]');
+            if (btn) this.selectDay(Schedule.dayISO(Number(btn.getAttribute('data-tt-day'))));
+        });
+        document.getElementById('ttDate').addEventListener('change', (e) => this.selectDay(e.target.value));
 
         this.lineCombo = this.createCombo('ttLine', 'ttLineList', {
             items: () => this.lineItems(),
@@ -199,6 +209,31 @@ const Timetable = {
         return item ? item.label : '';
     },
 
+    // ---------- Day ----------
+
+    /**
+     * @param {string} day - 'YYYY-MM-DD' (typed dates may be empty or out of range: back to today)
+     */
+    selectDay(day) {
+        const valid = day > Schedule.dayISO() && day <= Schedule.dayISO(this.MAX_DAYS_AHEAD);
+        this.day = valid ? day : '';
+        this.renderDay();
+        this.load();
+    },
+
+    renderDay() {
+        const today = Schedule.dayISO();
+        const date = document.getElementById('ttDate');
+        date.min = today;
+        date.max = Schedule.dayISO(this.MAX_DAYS_AHEAD);
+        date.value = this.day || today;
+        document.querySelectorAll('#ttDays [data-tt-day]').forEach(btn => {
+            const active = Schedule.dayISO(Number(btn.getAttribute('data-tt-day'))) === date.value;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    },
+
     // ---------- Choices ----------
 
     /**
@@ -264,14 +299,15 @@ const Timetable = {
     async load(force = false) {
         const routeId = this.routeId;
         const stopId = this.stopId;
+        const day = this.day;
         if (!routeId) {
             this.render();
             return;
         }
 
         const request = stopId
-            ? Schedule.stopTrips(routeId, stopId, force)
-            : Schedule.journeys(routeId, force);
+            ? Schedule.stopTrips(routeId, stopId, force, day)
+            : Schedule.journeys(routeId, force, day);
         this.render(); // Spinner, or cached data right away
         try {
             await request;
@@ -279,7 +315,7 @@ const Timetable = {
             console.error(`Error loading timetable of line ${routeId}:`, error);
         }
         // Still the same choice and the tab is on screen
-        if (routeId === this.routeId && stopId === this.stopId && App.activeTab === 'timetable') this.render();
+        if (routeId === this.routeId && stopId === this.stopId && day === this.day && App.activeTab === 'timetable') this.render();
     },
 
     render() {
@@ -289,7 +325,7 @@ const Timetable = {
         if (!this.routeId || !route) {
             result.innerHTML = `
                 <p class="text-muted small mb-0">
-                    Procure uma linha para ver todas as partidas de hoje. Escolha também uma paragem
+                    Procure uma linha para ver todas as partidas do dia escolhido. Escolha também uma paragem
                     para ver as viagens que saem dela e a que horas chegam ao fim da linha.
                 </p>
             `;
@@ -297,6 +333,9 @@ const Timetable = {
         }
 
         const routeId = String(route.id);
+        const day = this.day;
+        const dayText = Schedule.dayText(day);
+        const when = day ? `no dia ${dayText.split(', ').pop()}` : 'hoje'; // "Sem partidas no dia 29 de dezembro."
         const head = `
             <div class="route-head mb-2">
                 <span class="line-sign" style="background-color: #${App.escapeHTML(route.color || '6c757d')}">${App.escapeHTML(route.nameShort)}</span>
@@ -305,25 +344,26 @@ const Timetable = {
         `;
 
         if (!this.stopId) {
-            const journeys = Schedule.cachedJourneys(routeId);
+            const journeys = Schedule.cachedJourneys(routeId, day);
+            const lineKey = Schedule.lineKey(routeId, day);
             let body;
-            if (!journeys && !Schedule.isLoading(routeId) && Schedule.hasFailed(routeId)) {
+            if (!journeys && !Schedule.isLoading(lineKey) && Schedule.hasFailed(lineKey)) {
                 body = Schedule.errorHTML('Não foi possível carregar o horário.', 'data-tt-retry');
             } else if (!journeys) {
-                if (!Schedule.isLoading(routeId)) setTimeout(() => this.load(), 0); // Stale cache
+                if (!Schedule.isLoading(lineKey)) setTimeout(() => this.load(), 0); // Stale cache
                 body = Schedule.loadingHTML('A carregar horário...');
             } else if (journeys.length === 0) {
-                body = Schedule.emptyHTML('Sem partidas hoje.');
+                body = Schedule.emptyHTML(`Sem partidas ${when}.`);
             } else {
                 body = Schedule.groupsHTML(Schedule.lineGroups(route, journeys),
-                    'Horas de partida do início da linha. Horário de hoje.');
+                    `Horas de partida do início da linha. Horário de ${dayText}.`, day);
             }
             result.innerHTML = head + body;
             return;
         }
 
-        const key = Schedule.stopKey(routeId, this.stopId);
-        const trips = Schedule.cachedStopTrips(routeId, this.stopId);
+        const key = Schedule.stopKey(routeId, this.stopId, day);
+        const trips = Schedule.cachedStopTrips(routeId, this.stopId, day);
         let body;
         if (!trips && !Schedule.isLoading(key) && Schedule.hasFailed(key)) {
             body = Schedule.errorHTML('Não foi possível carregar as viagens.', 'data-tt-retry');
@@ -331,10 +371,10 @@ const Timetable = {
             if (!Schedule.isLoading(key)) setTimeout(() => this.load(), 0); // Stale cache
             body = Schedule.loadingHTML('A carregar viagens...');
         } else if (trips.length === 0) {
-            body = Schedule.emptyHTML('Sem viagens hoje a partir desta paragem.');
+            body = Schedule.emptyHTML(`Sem viagens a partir desta paragem ${when}.`);
         } else {
             body = Schedule.groupsHTML(Schedule.stopTripGroups(trips),
-                'Horário previsto de hoje: saída desta paragem → chegada ao fim da linha.');
+                `Horário previsto de ${dayText}: saída desta paragem → chegada ao fim da linha.`, day);
         }
         result.innerHTML = head + body;
     }

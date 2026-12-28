@@ -36,12 +36,12 @@ const StopMap = {
 
         // A merged stop has one marker per side of the road
         const members = (stop.stops || [stop]).filter(s => s.position);
-        members.forEach((member, i) => {
+        members.forEach(member => {
             L.marker([member.position.lat, member.position.lon], {
                 icon: MapIcons.stop({ size: 'lg' }),
                 keyboard: false
             }).bindTooltip(
-                App.escapeHTML(members.length > 1 ? `${member.name} · lado ${i + 1}` : member.name),
+                App.escapeHTML(members.length > 1 && member.nameShort ? `${member.name} · ${member.nameShort}` : member.name),
                 { direction: 'top', offset: MapIcons.tooltipOffset('lg') }
             ).addTo(this.map);
         });

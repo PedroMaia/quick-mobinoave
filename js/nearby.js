@@ -690,10 +690,13 @@ const Nearby = {
     },
 
     /**
-     * Update the radius badge next to the slider
+     * Update the radius badge next to the slider and the coloured part of its bar
      */
     renderRadiusLabel() {
         document.getElementById('radiusValue').textContent = Geo.formatDistance(this.radius);
+        const slider = document.getElementById('radiusSlider');
+        const min = Number(slider.min);
+        slider.style.setProperty('--fill', (Number(slider.value) - min) / (Number(slider.max) - min));
     },
 
     /**

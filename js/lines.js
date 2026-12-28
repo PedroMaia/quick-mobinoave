@@ -17,6 +17,7 @@ const Lines = {
 
     init() {
         this.initialized = true;
+        Planner.init(); // Origin → destination card above the list
 
         document.getElementById('linesSearch').addEventListener('input', () => this.render());
 

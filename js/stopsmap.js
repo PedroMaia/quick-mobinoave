@@ -1058,6 +1058,38 @@ const StopsMap = {
         return next ? Math.round((next.startTime - nowSeconds) / 60) + 10000 : Infinity; // Scheduled after live ones
     },
 
+    /**
+     * Destination shown for a line (the whole line name when the direction is unknown)
+     */
+    sheetDestination(route) {
+        return route.destination || App.titleCase(route.name);
+    },
+
+    /**
+     * One row per line and destination: a stop has two sides of the road, and a line may serve both.
+     * Buses and departures of both sides are put together, each only once.
+     * @param {Array} routes - Routes from App.loadGroupRoutes with live data (not changed)
+     */
+    mergeSides(routes) {
+        const rows = new Map();
+        routes.forEach(route => {
+            const key = `${route.id}|${this.sheetDestination(route)}`;
+            const row = rows.get(key);
+            if (!row) {
+                rows.set(key, { ...route });
+                return;
+            }
+            const buses = new Set();
+            row.liveData = [...(row.liveData || []), ...(route.liveData || [])]
+                .sort((a, b) => a.dueInMinutes - b.dueInMinutes)
+                .filter(a => !buses.has(a.vehicleId) && buses.add(a.vehicleId));
+            const times = new Set();
+            row.journeys = [...(row.journeys || []), ...(route.journeys || [])]
+                .filter(j => !times.has(j.startTime) && times.add(j.startTime));
+        });
+        return [...rows.values()];
+    },
+
     renderArrivals(routes) {
         const container = document.getElementById('sheetArrivals');
         if (!container) return;
@@ -1075,10 +1107,10 @@ const StopsMap = {
             return;
         }
 
-        visible = [...visible].sort((a, b) => this.nextMinutes(a) - this.nextMinutes(b));
+        visible = this.mergeSides(visible).sort((a, b) => this.nextMinutes(a) - this.nextMinutes(b));
 
         container.innerHTML = visible.map(route => {
-            const destination = App.destinationOf(route.name, route.direction) || App.titleCase(route.name);
+            const destination = this.sheetDestination(route);
             const live = route.liveData || [];
 
             let times;

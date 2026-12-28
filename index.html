@@ -203,12 +203,60 @@
         <div id="linesView" style="display: none;">
             <!-- "Percurso no mapa" of one line (filled by RouteMap) -->
             <div id="lineRouteCard"></div>
+
+            <!-- Origin → destination: direct lines, best first (filled by Planner) -->
+            <form id="planForm" class="plan-card mb-3" aria-label="Procurar linhas por origem e destino">
+                <div class="plan-ends">
+                    <div class="plan-fields">
+                        <div>
+                            <label for="planFrom" class="form-label small mb-1">De</label>
+                            <div class="tt-combo">
+                                <input type="search" id="planFrom" class="form-control" placeholder="Paragem, morada ou localidade"
+                                       autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="planFromList">
+                                <div id="planFromList" class="tt-combo-list" role="listbox" aria-label="Origem" hidden></div>
+                            </div>
+                        </div>
+                        <div>
+                            <label for="planTo" class="form-label small mb-1">Para</label>
+                            <div class="tt-combo">
+                                <input type="search" id="planTo" class="form-control" placeholder="Paragem, morada ou localidade"
+                                       autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="planToList">
+                                <div id="planToList" class="tt-combo-list" role="listbox" aria-label="Destino" hidden></div>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" id="planSwap" class="btn icon-btn plan-swap" aria-label="Trocar origem e destino" title="Trocar origem e destino">
+                        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 4v16M3 16l4 4 4-4"/><path d="M17 20V4M13 8l4-4 4 4"/>
+                        </svg>
+                    </button>
+                </div>
+                <div>
+                    <label for="planWhen" class="form-label small mb-1">Quando</label>
+                    <div class="plan-when">
+                        <select id="planWhen" class="form-select">
+                            <option value="now">Partir agora</option>
+                            <option value="at">Escolher dia e hora</option>
+                        </select>
+                        <input type="datetime-local" id="planAt" class="form-control" aria-label="Dia e hora de partida" hidden>
+                    </div>
+                </div>
+                <button type="submit" id="planSubmit" class="btn btn-primary">Procurar linhas</button>
+            </form>
+            <div id="planResult" class="plan-result" role="status"></div>
+
+            <h2 class="fav-block-title mb-2">Todas as linhas</h2>
             <input type="text" id="linesSearch" class="form-control mb-3" placeholder="Procurar linha (número ou destino)...">
             <div id="linesList"></div>
         </div>
 
-        <!-- Today's timetable of a line, or from one of its stops (filled by Timetable) -->
+        <!-- Timetable of a line on a day, or from one of its stops (filled by Timetable) -->
         <div id="timetableView" style="display: none;">
+            <div id="ttDays" class="tt-days mb-3" role="group" aria-label="Dia">
+                <button type="button" class="btn btn-outline-secondary active" data-tt-day="0" aria-pressed="true">Hoje</button>
+                <button type="button" class="btn btn-outline-secondary" data-tt-day="1" aria-pressed="false">Amanhã</button>
+                <input type="date" id="ttDate" class="form-control" aria-label="Escolher outro dia">
+            </div>
             <div class="row g-2 mb-3">
                 <div class="col-12 col-sm-6">
                     <label for="ttLine" class="form-label small mb-1">Linha</label>
@@ -441,6 +489,7 @@
     <script src="js/routemap.js?v=1"></script>
     <script src="js/lines.js?v=6"></script>
     <script src="js/timetable.js?v=3"></script>
+    <script src="js/planner.js?v=1"></script>
     <script src="js/settings.js?v=4"></script>
     <script src="js/install.js?v=1"></script>
     <script src="js/stopsmap.js?v=5"></script>
