@@ -1,5 +1,5 @@
 /**
- * MAVE Bus Tracking - Origin → destination search at the top of the "Linhas" tab.
+ * MAVE Bus Tracking - Origin → destination search, in the "Origem e destino" pane of the "Linhas" tab.
  *
  * The API has no trip planner, so it's worked out here: stops within walking distance of both
  * ends, lines that serve both, then the timetable of those lines. A line only counts when the

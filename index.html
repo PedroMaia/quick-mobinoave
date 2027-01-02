@@ -37,6 +37,7 @@
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="css/style.css?v=30">
+    <link rel="stylesheet" href="css/onboarding.css?v=1">
 </head>
 <body>
     <div class="container py-4">
@@ -50,7 +51,10 @@
             </div>
             <!-- Age of the bus positions, on the Mapa tab only (LiveMap.renderAge) -->
             <span id="liveBadge" class="live-badge" hidden><span class="live-dot" aria-hidden="true"></span><span>Ao vivo</span></span>
-            <button type="button" id="settingsBtn" class="settings-gear" aria-label="Definições" title="Definições" aria-pressed="false">
+            <button type="button" id="helpBtn" class="settings-gear" aria-label="Ajuda" title="Ajuda" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3.1c-1.1.6-1.7 1.3-1.7 2.4v.5"/><path d="M12 19h.01"/></svg>
+            </button>
+            <button type="button" id="settingsBtn"class="settings-gear" aria-label="Definições" title="Definições" aria-pressed="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
         </header>
@@ -201,53 +205,62 @@
 
         <!-- Lines list (filled by Lines) -->
         <div id="linesView" style="display: none;">
-            <!-- "Percurso no mapa" of one line (filled by RouteMap) -->
-            <div id="lineRouteCard"></div>
+            <!-- Two panes, one at a time (Lines.showPane) -->
+            <div id="linesPanes" class="d-flex gap-2 mb-3" role="group" aria-label="Ver linhas">
+                <button type="button" class="btn btn-outline-secondary flex-fill active" data-lines-pane="list" aria-pressed="true">Todas as linhas</button>
+                <button type="button" class="btn btn-outline-secondary flex-fill" data-lines-pane="plan" aria-pressed="false">Origem e destino</button>
+            </div>
 
-            <!-- Origin → destination: direct lines, best first (filled by Planner) -->
-            <form id="planForm" class="plan-card mb-3" aria-label="Procurar linhas por origem e destino">
-                <div class="plan-ends">
-                    <div class="plan-fields">
-                        <div>
-                            <label for="planFrom" class="form-label small mb-1">De</label>
-                            <div class="tt-combo">
-                                <input type="search" id="planFrom" class="form-control" placeholder="Paragem, morada ou localidade"
-                                       autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="planFromList">
-                                <div id="planFromList" class="tt-combo-list" role="listbox" aria-label="Origem" hidden></div>
+            <div id="linesPanePlan" hidden>
+                <!-- Origin → destination: direct lines, best first (filled by Planner) -->
+                <form id="planForm" class="plan-card mb-3" aria-label="Procurar linhas por origem e destino">
+                    <div class="plan-ends">
+                        <div class="plan-fields">
+                            <div>
+                                <label for="planFrom" class="form-label small mb-1">De</label>
+                                <div class="tt-combo">
+                                    <input type="search" id="planFrom" class="form-control" placeholder="Paragem, morada ou localidade"
+                                           autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="planFromList">
+                                    <div id="planFromList" class="tt-combo-list" role="listbox" aria-label="Origem" hidden></div>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="planTo" class="form-label small mb-1">Para</label>
+                                <div class="tt-combo">
+                                    <input type="search" id="planTo" class="form-control" placeholder="Paragem, morada ou localidade"
+                                           autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="planToList">
+                                    <div id="planToList" class="tt-combo-list" role="listbox" aria-label="Destino" hidden></div>
+                                </div>
                             </div>
                         </div>
-                        <div>
-                            <label for="planTo" class="form-label small mb-1">Para</label>
-                            <div class="tt-combo">
-                                <input type="search" id="planTo" class="form-control" placeholder="Paragem, morada ou localidade"
-                                       autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="planToList">
-                                <div id="planToList" class="tt-combo-list" role="listbox" aria-label="Destino" hidden></div>
-                            </div>
+                        <button type="button" id="planSwap" class="btn icon-btn plan-swap" aria-label="Trocar origem e destino" title="Trocar origem e destino">
+                            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M7 4v16M3 16l4 4 4-4"/><path d="M17 20V4M13 8l4-4 4 4"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div>
+                        <label for="planWhen" class="form-label small mb-1">Quando</label>
+                        <div class="plan-when">
+                            <select id="planWhen" class="form-select">
+                                <option value="now">Partir agora</option>
+                                <option value="at">Escolher dia e hora</option>
+                            </select>
+                            <input type="datetime-local" id="planAt" class="form-control" aria-label="Dia e hora de partida" hidden>
                         </div>
                     </div>
-                    <button type="button" id="planSwap" class="btn icon-btn plan-swap" aria-label="Trocar origem e destino" title="Trocar origem e destino">
-                        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M7 4v16M3 16l4 4 4-4"/><path d="M17 20V4M13 8l4-4 4 4"/>
-                        </svg>
-                    </button>
-                </div>
-                <div>
-                    <label for="planWhen" class="form-label small mb-1">Quando</label>
-                    <div class="plan-when">
-                        <select id="planWhen" class="form-select">
-                            <option value="now">Partir agora</option>
-                            <option value="at">Escolher dia e hora</option>
-                        </select>
-                        <input type="datetime-local" id="planAt" class="form-control" aria-label="Dia e hora de partida" hidden>
-                    </div>
-                </div>
-                <button type="submit" id="planSubmit" class="btn btn-primary">Procurar linhas</button>
-            </form>
-            <div id="planResult" class="plan-result" role="status"></div>
+                    <button type="submit" id="planSubmit" class="btn btn-primary">Procurar linhas</button>
+                </form>
+                <div id="planResult" class="plan-result" role="status"></div>
+            </div>
 
-            <h2 class="fav-block-title mb-2">Todas as linhas</h2>
-            <input type="text" id="linesSearch" class="form-control mb-3" placeholder="Procurar linha (número ou destino)...">
-            <div id="linesList"></div>
+            <div id="linesPaneList">
+                <!-- "Percurso no mapa" of one line (filled by RouteMap) -->
+                <div id="lineRouteCard"></div>
+
+                <input type="text" id="linesSearch" class="form-control mb-3" placeholder="Procurar linha (número ou destino)..." aria-label="Procurar linha">
+                <div id="linesList"></div>
+            </div>
         </div>
 
         <!-- Timetable of a line on a day, or from one of its stops (filled by Timetable) -->
@@ -352,6 +365,15 @@
                 Dados em tempo real da MAVE (API não oficial da Eleven Systems).<br>
                 <a href="https://github.com/PedroMaia/quick-mobinoave" target="_blank" rel="noopener">Código no GitHub</a>
             </p>
+        </div>
+
+        <!-- Help, opened from the "?" in the header (filled by Help) -->
+        <div id="helpView" style="display: none;">
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <button type="button" id="helpBack" class="btn btn-secondary">← Voltar</button>
+                <h2 class="settings-page-title mb-0">Ajuda</h2>
+            </div>
+            <div id="helpContent"></div>
         </div>
 
         <!-- Stop Detail View (hidden initially) -->
@@ -494,6 +516,8 @@
     <script src="js/install.js?v=1"></script>
     <script src="js/stopsmap.js?v=5"></script>
     <script src="js/favhome.js?v=3"></script>
+    <script src="js/onboarding.js?v=1"></script>
+    <script src="js/help.js?v=1"></script>
     <script src="js/app.js?v=26"></script>
 </body>
 </html>

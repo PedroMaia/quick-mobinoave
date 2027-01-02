@@ -17,6 +17,7 @@ const App = {
     refreshInterval: null, // Auto-refresh interval ID
     activeTab: 'stops',  // Key of VIEWS (the app opens on the Paragens tab)
     tabBeforeSettings: 'stops', // Where "← Voltar" in Definições goes back to
+    tabBeforeHelp: 'stops',     // Same for Ajuda
     stopsReady: null,    // Promise for the initial stops load (used by Nearby)
     favoriteRouteFilter: null, // Lines to show when the stop was opened from a filtered favorite
     showAllRoutes: false,      // "Mostrar todas as linhas" pressed on a filtered favorite
@@ -33,7 +34,8 @@ const App = {
         map: { el: 'liveMapView', title: 'Mapa', module: () => LiveMap },
         lines: { el: 'linesView', title: 'Linhas', module: () => Lines },
         timetable: { el: 'timetableView', title: 'Horários', module: () => Timetable },
-        settings: { el: 'settingsView', title: 'Definições', module: () => Settings } // Opened from the header gear, not a tab
+        settings: { el: 'settingsView', title: 'Definições', module: () => Settings }, // Opened from the header gear, not a tab
+        help: { el: 'helpView', title: 'Ajuda', module: () => Help } // Opened from the header "?", not a tab
     },
 
     /**
@@ -50,6 +52,7 @@ const App = {
         this.registerServiceWorker();
         Alerts.init();
         Install.init();
+        Onboarding.init(); // Welcome page on the first visit
 
         // Load stops and bus lines from API
         this.stopsReady = this.loadStops();
@@ -163,12 +166,30 @@ const App = {
                 return;
             }
             // From a stop page, Voltar goes back to the tab that stop was opened from
-            this.tabBeforeSettings = this.activeTab === 'settings' ? 'stops' : this.activeTab;
+            this.tabBeforeSettings = this.activeTab === 'settings' ? 'stops'
+                : this.activeTab === 'help' ? this.tabBeforeHelp : this.activeTab;
             this.showTab('settings');
             window.scrollTo({ top: 0 });
         });
         document.getElementById('settingsBack').addEventListener('click', () => {
             this.showTab(this.tabBeforeSettings);
+        });
+
+        // Header "?": Ajuda, same behaviour as the gear
+        document.getElementById('helpBtn').addEventListener('click', () => {
+            const onHelp = this.activeTab === 'help' &&
+                document.getElementById('stopDetailView').style.display === 'none';
+            if (onHelp) {
+                this.showTab(this.tabBeforeHelp);
+                return;
+            }
+            this.tabBeforeHelp = this.activeTab === 'help' ? 'stops'
+                : this.activeTab === 'settings' ? this.tabBeforeSettings : this.activeTab;
+            this.showTab('help');
+            window.scrollTo({ top: 0 });
+        });
+        document.getElementById('helpBack').addEventListener('click', () => {
+            this.showTab(this.tabBeforeHelp);
         });
 
         // Favorite dialog
@@ -605,6 +626,9 @@ const App = {
         const gear = document.getElementById('settingsBtn');
         gear.classList.toggle('active', onSettings);
         gear.setAttribute('aria-pressed', onSettings ? 'true' : 'false');
+        const helpBtn = document.getElementById('helpBtn');
+        helpBtn.classList.toggle('active', this.activeTab === 'help');
+        helpBtn.setAttribute('aria-pressed', this.activeTab === 'help' ? 'true' : 'false');
         document.getElementById('stopDetailView').style.display = 'none';
         Object.entries(this.VIEWS).forEach(([name, view]) => {
             document.getElementById(view.el).style.display = name === this.activeTab ? 'block' : 'none';
@@ -637,6 +661,8 @@ const App = {
         this.setHeaderTitle('Paragem');
         document.getElementById('settingsBtn').classList.remove('active');
         document.getElementById('settingsBtn').setAttribute('aria-pressed', 'false');
+        document.getElementById('helpBtn').classList.remove('active');
+        document.getElementById('helpBtn').setAttribute('aria-pressed', 'false');
         LiveMap.hide();
         StopsMap.hide();
         RouteMap.destroy();

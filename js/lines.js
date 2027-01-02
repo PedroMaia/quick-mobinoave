@@ -17,7 +17,12 @@ const Lines = {
 
     init() {
         this.initialized = true;
-        Planner.init(); // Origin → destination card above the list
+        Planner.init(); // Origin → destination pane
+
+        document.getElementById('linesPanes').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-lines-pane]');
+            if (btn) this.showPane(btn.getAttribute('data-lines-pane'));
+        });
 
         document.getElementById('linesSearch').addEventListener('input', () => this.render());
 
@@ -52,6 +57,20 @@ const Lines = {
                 if (this.scheduleOpenId !== this.expandedId) this.scheduleOpenId = null;
                 this.render();
             }
+        });
+    },
+
+    /**
+     * "Todas as linhas" or "Origem e destino". Stays as chosen until the app is reloaded.
+     * @param {string} name - 'list' | 'plan'
+     */
+    showPane(name) {
+        document.getElementById('linesPaneList').hidden = name !== 'list';
+        document.getElementById('linesPanePlan').hidden = name !== 'plan';
+        document.querySelectorAll('#linesPanes [data-lines-pane]').forEach(btn => {
+            const active = btn.getAttribute('data-lines-pane') === name;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
     },
 
